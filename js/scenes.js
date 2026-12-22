@@ -1,0 +1,704 @@
+// Low-poly, ink-outlined 3D sketches of Kennenth's projects (three.js).
+// Each scene is built lazily when it nears the viewport and only renders while visible.
+import * as THREE from 'three';
+
+const REDUCE = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const C = {
+  orange: 0xE2622B, ink: 0x1E1A16, paper: 0xF1EADB, paper3: 0xFBF8F1, mustard: 0xE3B03C,
+  blue: 0x3D5A98, green: 0x2F6B4F, steel: 0xA4A8AD, acrylic: 0x2A2622, red: 0xC8402F,
+  white: 0xEDE8DC, brass: 0xC9A24B, water: 0x4F8A93, card: 0xC89B5E, rust: 0xB4431A,
+};
+
+// ---------- shared look: toon shading + ink edges ----------
+const grad = new THREE.DataTexture(new Uint8Array([90, 170, 255]), 3, 1, THREE.RedFormat);
+grad.minFilter = grad.magFilter = THREE.NearestFilter; grad.needsUpdate = true;
+const matCache = {};
+function mat(color) {
+  if (!matCache[color]) matCache[color] = new THREE.MeshToonMaterial({ color, gradientMap: grad });
+  return matCache[color];
+}
+const edgeMat = new THREE.LineBasicMaterial({ color: C.ink });
+function mesh(geo, color, { edges = true, angle = 28 } = {}) {
+  const m = new THREE.Mesh(geo, mat(color));
+  m.castShadow = true;
+  if (edges) m.add(new THREE.LineSegments(new THREE.EdgesGeometry(geo, angle), edgeMat));
+  return m;
+}
+const box = (w, h, d, c, o) => mesh(new THREE.BoxGeometry(w, h, d), c, o);
+const cyl = (rt, rb, h, c, seg = 20, o) => mesh(new THREE.CylinderGeometry(rt, rb, h, seg), c, o);
+function at(obj, x = 0, y = 0, z = 0) { obj.position.set(x, y, z); return obj; }
+
+function shadowDisk(r = 1.4, opacity = .22) {
+  const cv = document.createElement('canvas'); cv.width = cv.height = 128;
+  const g = cv.getContext('2d'); const rg = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+  rg.addColorStop(0, `rgba(30,26,22,${opacity})`); rg.addColorStop(1, 'rgba(30,26,22,0)');
+  g.fillStyle = rg; g.fillRect(0, 0, 128, 128);
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(r * 2, r * 2), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(cv), transparent: true, depthWrite: false }));
+  m.rotation.x = -Math.PI / 2; m.position.y = .002; return m;
+}
+function gridFloor(size, div, color = 0xD9CFBA) {
+  const g = new THREE.GridHelper(size, div, color, color); g.position.y = 0.001; return g;
+}
+
+// ---------- scene runner ----------
+const SMALL = innerWidth < 760;
+function makeStage(el, { bg = null, fov = 30, cam = [5, 4, 6], target = [0, 1, 0], yawDrag = true, pitch = [-0.15, 0.35], shadow = true } = {}) {
+  let renderer;
+  try { renderer = new THREE.WebGLRenderer({ antialias: true, alpha: bg === null }); }
+  catch (e) { el.classList.add('no-gl'); el.textContent = '3D preview needs WebGL.'; return null; }
+  renderer.setPixelRatio(Math.min(devicePixelRatio, SMALL ? 1.5 : 1.75));
+  if (bg !== null) renderer.setClearColor(bg, 1); else renderer.setClearColor(0, 0);
+  if (shadow) { renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; }
+  el.appendChild(renderer.domElement);
+  renderer.domElement.style.cssText = 'width:100%;height:100%;display:block';
+
+  const scene = new THREE.Scene();
+  scene.add(new THREE.HemisphereLight(0xFFF6E6, 0x8C7F6A, 1.15));
+  const sun = new THREE.DirectionalLight(0xFFFFFF, 1.6); sun.position.set(4, 8, 5);
+  if (shadow) {
+    sun.castShadow = true; const sz = SMALL ? 512 : 1024; sun.shadow.mapSize.set(sz, sz);
+    Object.assign(sun.shadow.camera, { left: -6, right: 6, top: 6, bottom: -6, near: .5, far: 30 });
+    sun.shadow.radius = 4; sun.shadow.bias = -.0008;
+  }
+  scene.add(sun);
+
+  const camera = new THREE.PerspectiveCamera(fov, 1, .05, 200);
+  const tgt = new THREE.Vector3(...target);
+  const base = new THREE.Vector3(...cam).sub(tgt);
+  const radius = base.length();
+  let yaw = Math.atan2(base.x, base.z), pit = Math.asin(base.y / radius);
+  const pit0 = pit;
+  let vy = 0, dragging = false, lastX = 0, lastY = 0, idle = 0, moved = 0;
+  let px = 0, py = 0, ppx = 0, ppy = 0;          // pointer parallax (target, eased)
+  let scrollYaw = 0;
+
+  function placeCam() {
+    const y = yaw + ppx * .22 + scrollYaw, p = pit + ppy * .1;
+    camera.position.set(tgt.x + radius * Math.cos(p) * Math.sin(y), tgt.y + radius * Math.sin(p), tgt.z + radius * Math.cos(p) * Math.cos(y));
+    camera.lookAt(tgt);
+  }
+  placeCam();
+
+  const cv = renderer.domElement;
+  cv.addEventListener('pointerdown', e => { dragging = true; moved = 0; lastX = e.clientX; lastY = e.clientY; cv.setPointerCapture(e.pointerId); });
+  cv.addEventListener('pointermove', e => {
+    const r = cv.getBoundingClientRect();
+    px = ((e.clientX - r.left) / r.width - .5) * 2; py = ((e.clientY - r.top) / r.height - .5) * 2; kick();
+    if (!dragging) return;
+    const dx = e.clientX - lastX, dy = e.clientY - lastY; lastX = e.clientX; lastY = e.clientY; moved += Math.abs(dx) + Math.abs(dy);
+    if (yawDrag) { vy = -dx * .008; yaw += vy; }
+    pit = Math.min(pitch[1] + pit0, Math.max(pitch[0] + pit0 - .2, pit + dy * .005));
+    idle = 0;
+  });
+  cv.addEventListener('pointerleave', () => { px = py = 0; });
+  const end = () => { dragging = false; };
+  cv.addEventListener('pointerup', end); cv.addEventListener('pointercancel', end);
+
+  // HTML layer for part labels
+  const layer = document.createElement('div'); layer.className = 'tags3d'; el.appendChild(layer);
+
+  const stage = { renderer, scene, camera, el, update: null, onTap: null, t: 0, visible: false, running: false,
+    tags: [], explodeParts: [], ex: 0, exTarget: 0 };
+  cv.addEventListener('click', () => { if (moved < 6 && stage.onTap) { stage.onTap(); kick(); } });
+
+  // a floor that only shows shadows
+  stage.floor = (size = 12, y = 0) => {
+    if (!shadow) return;
+    const f = new THREE.Mesh(new THREE.PlaneGeometry(size, size), new THREE.ShadowMaterial({ opacity: .16 }));
+    f.rotation.x = -Math.PI / 2; f.position.y = y + .003; f.receiveShadow = true; scene.add(f);
+  };
+  // label a part: the tag follows the object, explode moves the object
+  stage.tag = (obj, text, off = [0, .15, 0]) => {
+    const a = new THREE.Object3D(); a.position.set(...off); obj.add(a);
+    const d = document.createElement('span'); d.className = 'tag3d'; d.textContent = text; layer.appendChild(d);
+    stage.tags.push({ a, d }); return obj;
+  };
+  // exploded view: push the given children out from their group's centre
+  stage.explodable = (groups, dist = .6) => {
+    for (const g of groups) {
+      g.updateMatrixWorld(true);
+      const c = new THREE.Box3().setFromObject(g).getCenter(new THREE.Vector3()); g.worldToLocal(c);
+      for (const ch of g.children) {
+        if (ch.isLineSegments || (ch.material && (ch.material.isMeshBasicMaterial || ch.material.isShadowMaterial))) continue;
+        const bc = new THREE.Box3().setFromObject(ch).getCenter(new THREE.Vector3()); g.worldToLocal(bc);
+        const dir = bc.sub(c); if (dir.lengthSq() < 1e-4) dir.set(0, 1, 0);
+        dir.normalize();
+        stage.explodeParts.push({ o: ch, base: ch.position.clone(), dir, dist });
+      }
+    }
+    const bar = document.createElement('div'); bar.className = 'tool3d';
+    const b = document.createElement('button'); b.type = 'button'; b.textContent = 'Explode parts'; b.setAttribute('aria-pressed', 'false');
+    b.addEventListener('click', e => { e.stopPropagation(); stage.exTarget = stage.exTarget ? 0 : 1; b.setAttribute('aria-pressed', !!stage.exTarget); b.textContent = stage.exTarget ? 'Assemble' : 'Explode parts'; el.classList.toggle('exploded', !!stage.exTarget); kick(); });
+    bar.appendChild(b); el.appendChild(bar);
+  };
+
+  function size() {
+    const w = el.clientWidth, h = el.clientHeight; if (!w || !h) return;
+    renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix();
+  }
+  new ResizeObserver(size).observe(el); size();
+
+  const v3 = new THREE.Vector3();
+  const clock = new THREE.Clock();
+  function frame() {
+    if (!stage.running) return;
+    const dt = Math.min(clock.getDelta(), .05);
+    if (!REDUCE) stage.t += dt;
+    if (!dragging) {
+      vy *= .93; yaw += vy; idle += dt;
+      if (idle > 2.5 && !REDUCE) yaw += dt * .12;
+      if (idle > 2.5) pit += (pit0 - pit) * Math.min(1, dt * 1.5);
+    }
+    ppx += (px - ppx) * Math.min(1, dt * 3); ppy += (py - ppy) * Math.min(1, dt * 3);
+    if (!REDUCE) { const r = el.getBoundingClientRect(); const c = (r.top + r.height / 2 - innerHeight / 2) / innerHeight; scrollYaw = Math.max(-1, Math.min(1, c)) * .7; }
+    placeCam();
+    if (stage.update) stage.update(stage.t, REDUCE ? 0 : dt);
+    // explode easing
+    stage.ex += (stage.exTarget - stage.ex) * (REDUCE ? 1 : Math.min(1, dt * 5));
+    const e = stage.ex * stage.ex * (3 - 2 * stage.ex);
+    for (const p of stage.explodeParts) p.o.position.copy(p.base).addScaledVector(p.dir, p.dist * e);
+    renderer.render(scene, camera);
+    // labels
+    if (stage.tags.length) {
+      const w = el.clientWidth, h = el.clientHeight, show = stage.ex > .5;
+      for (const { a, d } of stage.tags) {
+        a.getWorldPosition(v3); v3.project(camera);
+        d.style.transform = `translate(${(v3.x * .5 + .5) * w}px,${(-v3.y * .5 + .5) * h}px) translate(-50%,-120%)`;
+        d.style.opacity = show && v3.z < 1 ? 1 : 0;
+      }
+    }
+    if (REDUCE && !dragging && Math.abs(vy) < 1e-4 && Math.abs(stage.exTarget - stage.ex) < .001) { stage.running = false; return; }
+    requestAnimationFrame(frame);
+  }
+  function kick() { if (stage.visible && !stage.running) { stage.running = true; clock.getDelta(); requestAnimationFrame(frame); } }
+  stage.kick = kick;
+  new IntersectionObserver(es => es.forEach(en => {
+    stage.visible = en.isIntersecting && el.offsetParent !== null;
+    if (stage.visible) kick(); else stage.running = false;
+  }), { threshold: .05 }).observe(el);
+  addEventListener('resize', () => { size(); if (el.offsetParent !== null) { stage.visible = true; kick(); } });
+  if (REDUCE) addEventListener('scroll', () => kick(), { passive: true });
+  return stage;
+}
+
+// ============ 1. SELF-BALANCING ROBOT WITH GRIPPER ============
+function balancer(el) {
+  const s = makeStage(el, { bg: C.paper3, fov: 28, cam: [4.5, 2.5, 6.0], target: [0, 1.0, .35] });
+  if (!s) return;
+  s.scene.add(gridFloor(10, 20)); s.floor(10);
+  const T = (p, m, txt) => { p.add(m); s.tag(m, txt); return m; };
+  const R = .42;                                   // wheel radius
+  const robot = new THREE.Group(); s.scene.add(robot);
+  const tilt = new THREE.Group(); tilt.position.y = R; robot.add(tilt);   // pivots on the axle
+
+  // body: printed orange frame with slots
+  const body = new THREE.Group(); tilt.add(body);
+  at(body, 0, 0, 0);
+  body.add(at(box(.86, .9, .62, C.orange), 0, .5, 0));
+  for (let i = -1; i <= 1; i++) body.add(at(box(.05, .55, .02, C.rust, { edges: false }), i * .16, .5, .315));
+  body.add(at(box(1.04, .07, .74, C.orange), 0, .99, 0));                // top deck
+  T(body, at(box(.9, .04, .6, C.green), 0, 1.05, 0), 'Custom PCB');
+  T(body, at(box(.34, .05, .16, C.ink), -.12, 1.095, .1), 'ESP32');
+  T(body, at(box(.14, .05, .14, C.red), .22, 1.095, .12), 'Motor driver');
+  T(body, at(box(.14, .04, .14, C.blue), .22, 1.09, -.12), 'IMU');
+  T(body, at(box(.2, .1, .14, C.blue), -.25, 1.12, -.16), 'Buck converter');
+  for (const [x, z] of [[-.4, .26], [.4, .26], [-.4, -.26], [.4, -.26]]) body.add(at(cyl(.025, .025, .3, C.brass, 8, { edges: false }), x, 1.2, z));
+  T(body, at(box(.5, .26, .3, C.white), 0, .62, -.47), 'Li-ion pack');
+
+  // wheels on the axle (x axis)
+  const wheels = [];
+  for (const side of [-1, 1]) {
+    const w = new THREE.Group(); w.position.set(side * .56, 0, 0); tilt.add(w);
+    const tire = cyl(R, R, .2, C.ink, 28); tire.rotation.z = Math.PI / 2; w.add(tire);
+    const rim = cyl(R * .62, R * .62, .21, C.blue, 10); rim.rotation.z = Math.PI / 2; w.add(rim);
+    const hub = cyl(.07, .07, .24, C.steel, 10); hub.rotation.z = Math.PI / 2; w.add(hub);
+    wheels.push(w); if (side > 0) s.tag(w, 'DC motor + wheel', [0, .5, 0]);
+  }
+
+  // gripper arm on a servo, at the front
+  const shoulder = new THREE.Group(); shoulder.position.set(0, .45, .34); body.add(shoulder);
+  shoulder.add(at(box(.22, .2, .16, C.steel), 0, 0, .02));
+  const arm = at(box(.18, .12, .62, C.orange), 0, -.02, .36); shoulder.add(arm);
+  const claw = new THREE.Group(); claw.position.set(0, -.04, .66); shoulder.add(claw);
+  claw.add(at(box(.36, .1, .1, C.orange), 0, 0, 0));
+  const fingers = [];
+  for (const side of [-1, 1]) {
+    const f = new THREE.Group(); f.position.set(side * .16, 0, .04); claw.add(f);
+    f.add(at(box(.06, .1, .34, C.orange), 0, 0, .17));
+    f.add(at(box(.08, .1, .05, C.orange), -side * .03, 0, .33));
+    fingers.push([f, side]);
+  }
+  s.tag(claw, 'Servo gripper', [0, .15, .2]);
+  // a little cup to grab
+  const cup = at(cyl(.12, .12, .3, C.paper3, 20), 0, .15, 1.15); robot.add(cup);
+
+  robot.add(shadowDisk(1.5));
+  robot.rotation.y = -.5;
+  s.explodable([body], .55);
+  wheels.forEach((w, i) => s.explodeParts.push({ o: w, base: w.position.clone(), dir: new THREE.Vector3(i ? 1 : -1, 0, 0), dist: .45 }));
+
+  // inverted-pendulum-ish balance: a damped spring on pitch, nudged by taps
+  let th = .1, w = 0, roll = 0;
+  s.onTap = () => { w += (Math.random() < .5 ? -1 : 1) * 2.6; };
+  s.update = (t, dt) => {
+    if (!dt) { tilt.rotation.x = .04; return; }
+    const acc = -38 * th - 5.2 * w + Math.sin(t * 1.7) * .9;   // controller + small disturbance
+    w += acc * dt; th += w * dt; th = Math.max(-.6, Math.min(.6, th));
+    tilt.rotation.x = th;
+    roll += -w * dt * 2.4;                                         // wheels chase the lean
+    wheels.forEach(wl => wl.rotation.x = roll);
+    tilt.position.z = -roll * R * .25;
+    const open = (Math.sin(t * 1.1) + 1) / 2;                      // claw opens & closes
+    fingers.forEach(([f, side]) => f.rotation.y = side * (.05 + open * .35));
+    shoulder.rotation.x = .08 + Math.sin(t * .55) * .12;
+  };
+  s.kick();
+}
+
+// ============ 2. SCARA ARM ============
+function scara(el) {
+  const s = makeStage(el, { bg: C.paper3, fov: 30, cam: [5.0, 4.2, 5.8], target: [0, 1.1, .4] });
+  if (!s) return;
+  s.scene.add(gridFloor(8, 16)); s.floor(10);
+  const tb0 = at(box(4.2, .12, 3.2, C.white), 0, .06, .3); tb0.receiveShadow = true; s.scene.add(tb0);
+  const baseG = new THREE.Group(); s.scene.add(baseG);
+  baseG.add(at(box(.9, .3, .9, C.ink), 0, .27, 0));
+  baseG.add(at(cyl(.22, .22, 1.3, C.orange, 18), 0, 1.05, 0));             // column
+  const L1 = 1.3, L2 = 1.1;
+  const j1 = new THREE.Group(); j1.position.y = 1.75; baseG.add(j1);
+  j1.add(at(cyl(.3, .3, .22, C.orange, 20), 0, 0, 0));
+  j1.add(at(box(.34, .16, L1, C.orange), 0, 0, L1 / 2));
+  const j2 = new THREE.Group(); j2.position.set(0, -.05, L1); j1.add(j2);
+  j2.add(at(cyl(.26, .26, .26, C.steel, 18), 0, 0, 0));
+  j2.add(at(box(.3, .14, L2, C.orange), 0, -.16, L2 / 2));
+  const zAxis = new THREE.Group(); zAxis.position.set(0, 0, L2); j2.add(zAxis);
+  zAxis.add(at(cyl(.12, .12, .34, C.ink, 14), 0, -.1, 0));
+  const quill = new THREE.Group(); zAxis.add(quill);
+  quill.add(at(cyl(.05, .05, 1.0, C.steel, 10), 0, -.45, 0));
+  quill.add(at(box(.22, .08, .22, C.ink), 0, -.95, 0));
+  const fA = at(box(.04, .2, .1, C.ink), -.08, -1.08, 0), fB = at(box(.04, .2, .1, C.ink), .08, -1.08, 0);
+  quill.add(fA, fB);
+  const part = at(box(.22, .22, .22, C.mustard), 0, .23, 0); s.scene.add(part);
+  s.tag(baseG.children[0], 'Base + drivers', [0, .2, .3]); s.tag(baseG.children[1], 'Column', [.25, .2, 0]); s.tag(j1, 'Joint 1 (revolute)', [0, .25, 0]); s.tag(j2, 'Joint 2 (revolute)', [0, .25, 0]); s.tag(quill, 'Z-axis + gripper', [0, -1.15, 0]);
+  s.explodable([baseG], .3);
+  const padA = new THREE.Vector3(1.4, 0, 1.0), padB = new THREE.Vector3(-1.3, 0, 1.2);
+  for (const p of [padA, padB]) { const r = at(box(.5, .02, .5, C.paper), p.x, .125, p.z); s.scene.add(r); }
+  s.scene.add(shadowDisk(1.2, .18));
+
+  function ik(p) {                                  // planar 2-link IK on x/z
+    const x = p.x, z = p.z, d = Math.min(Math.hypot(x, z), L1 + L2 - .01);
+    const c2 = (d * d - L1 * L1 - L2 * L2) / (2 * L1 * L2), q2 = Math.acos(Math.max(-1, Math.min(1, c2)));
+    const q1 = Math.atan2(x, z) - Math.atan2(L2 * Math.sin(q2), L1 + L2 * Math.cos(q2));
+    return [q1, q2];
+  }
+  const ease = u => u < .5 ? 2 * u * u : 1 - Math.pow(-2 * u + 2, 2) / 2;
+  const H = new THREE.Vector3(.2, 0, 1.6), A = padA, B = padB;
+  // [from, to, zStart, zEnd, grip, carry, seconds]
+  const P = [[H, A, 0, 0, 0, 0, 1.4], [A, A, 0, 1, 0, 0, .7], [A, A, 1, 1, 1, 0, .4], [A, A, 1, 0, 1, 1, .6],
+             [A, B, 0, 0, 1, 1, 1.6], [B, B, 0, 1, 1, 1, .7], [B, B, 1, 1, 0, 0, .4], [B, B, 1, 0, 0, 0, .6], [B, H, 0, 0, 0, 0, 1.2],
+             [H, B, 0, 0, 0, 0, 1.2], [B, B, 0, 1, 0, 0, .7], [B, B, 1, 1, 1, 0, .4], [B, B, 1, 0, 1, 1, .6],
+             [B, A, 0, 0, 1, 1, 1.6], [A, A, 0, 1, 1, 1, .7], [A, A, 1, 1, 0, 0, .4], [A, A, 1, 0, 0, 0, .6], [A, H, 0, 0, 0, 0, 1.4]];
+  const total = P.reduce((a, p) => a + p[6], 0);
+  const rest = new THREE.Vector3(A.x, .23, A.z);
+  part.position.copy(rest);
+  const ee = new THREE.Vector3();
+  s.update = (t) => {
+    let u = t % total, i = 0; while (u > P[i][6] && i < P.length - 1) { u -= P[i][6]; i++; }
+    const [a, b, z0, z1, grip, carry, dur] = P[i]; const k = ease(Math.min(1, u / dur));
+    const [q1, q2] = ik(a.clone().lerp(b, k));
+    j1.rotation.y = q1; j2.rotation.y = q2;
+    quill.position.y = -(z0 + (z1 - z0) * k) * .42;
+    const g = grip ? (z0 === 1 && z1 === 1 ? k : 1) : (z0 === 1 && z1 === 1 ? 1 - k : 0);
+    fA.position.x = -.08 + g * .03; fB.position.x = .08 - g * .03;
+    if (carry) {
+      quill.updateWorldMatrix(true, false); ee.set(0, -1.05, 0); quill.localToWorld(ee);
+      part.position.copy(ee); part.rotation.y = q1 + q2;
+      rest.set(ee.x, .23, ee.z);
+    } else { part.position.copy(rest); }
+  };
+  s.kick();
+}
+
+// ============ 3. DDMR IN A MAZE ============
+function ddmr(el) {
+  const s = makeStage(el, { bg: C.paper3, fov: 32, cam: [5.2, 8.4, 7.6], target: [0, 0, 0], pitch: [-.2, .2] });
+  if (!s) return;
+  const N = 5, cell = 1.2, off = -(N - 1) * cell / 2;
+  const cpos = (cx, cz) => new THREE.Vector3(off + cx * cell, 0, off + cz * cell);
+  s.scene.add(at(box(N * cell + .3, .08, N * cell + .3, C.white, { edges: false }), 0, -.04, 0));
+  s.scene.add(gridFloor(N * cell, N, 0xE2D8C2));
+  const path = [[0, 0], [0, 1], [0, 2], [1, 2], [2, 2], [2, 1], [2, 0], [3, 0], [4, 0], [4, 1], [4, 2], [4, 3], [3, 3], [3, 4], [4, 4]];
+  const open = new Set();
+  const key = (a, b) => [a, b].map(c => c.join(',')).sort().join('|');
+  for (let i = 1; i < path.length; i++) open.add(key(path[i - 1], path[i]));
+  [[[1, 2], [1, 1]], [[1, 1], [1, 0]], [[0, 2], [0, 3]], [[0, 3], [0, 4]], [[0, 4], [1, 4]], [[1, 4], [1, 3]], [[1, 3], [2, 3]], [[2, 3], [2, 4]], [[3, 1], [3, 2]], [[3, 2], [4, 2]]].forEach(([a, b]) => open.add(key(a, b)));
+  const wallH = .42, wallT = .08;
+  const walls = new THREE.Group(); s.scene.add(walls);
+  const wall = (x, z, horiz) => walls.add(at(box(horiz ? cell + wallT : wallT, wallH, horiz ? wallT : cell + wallT, C.orange), x, wallH / 2, z));
+  for (let cx = 0; cx < N; cx++) for (let cz = 0; cz < N; cz++) {
+    const p = cpos(cx, cz);
+    if (cx < N - 1 && !open.has(key([cx, cz], [cx + 1, cz]))) wall(p.x + cell / 2, p.z, false);
+    if (cz < N - 1 && !open.has(key([cx, cz], [cx, cz + 1]))) wall(p.x, p.z + cell / 2, true);
+  }
+  for (let i = 0; i < N; i++) {
+    const a = cpos(i, 0), b = cpos(i, N - 1), l = cpos(0, i), r = cpos(N - 1, i);
+    if (i !== 0) wall(a.x, a.z - cell / 2, true);          // entrance at (0,0) south
+    if (i !== N - 1) wall(b.x, b.z + cell / 2, true);      // exit at (4,4) north
+    wall(l.x - cell / 2, l.z, false); wall(r.x + cell / 2, r.z, false);
+  }
+  // start & goal markers
+  const st = cpos(0, 0), gl = cpos(4, 4);
+  s.scene.add(at(box(.6, .02, .2, C.mustard, { edges: false }), st.x, .01, st.z - cell / 2 - .05));
+  s.scene.add(at(box(.6, .02, .2, C.ink, { edges: false }), gl.x, .01, gl.z + cell / 2 + .05));
+
+  // robot: two octagonal acrylic decks, ultrasonic sensors, standoffs
+  const bot = new THREE.Group(); s.scene.add(bot);
+  const deck = (y) => { const d = cyl(.38, .38, .04, C.acrylic, 8); d.position.y = y; d.rotation.y = Math.PI / 8; return d; };
+  bot.add(deck(.1), deck(.32));
+  for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2 + Math.PI / 4; bot.add(at(cyl(.015, .015, .22, C.brass, 6, { edges: false }), Math.cos(a) * .27, .21, Math.sin(a) * .27)); }
+  { const pcb = at(box(.36, .03, .24, C.green), 0, .15, 0); bot.add(pcb); s.tag(pcb, 'Controller board'); }
+  for (const a of [0, Math.PI / 2, -Math.PI / 2, Math.PI / 4, -Math.PI / 4]) {
+    const sn = new THREE.Group(); sn.rotation.y = a; bot.add(sn); if (a === 0) s.tag(sn, 'Ultrasonic sensor', [0, .3, .4]);
+    sn.add(at(box(.2, .08, .04, C.blue), 0, .21, .36));
+    for (const x of [-.05, .05]) { const eye = cyl(.03, .03, .04, C.steel, 12, { edges: false }); eye.rotation.x = Math.PI / 2; sn.add(at(eye, x, .21, .39)); }
+  }
+  for (const x of [-.36, .36]) { const wh = cyl(.09, .09, .05, C.ink, 16); wh.rotation.z = Math.PI / 2; bot.add(at(wh, x, .09, 0)); }
+  const ping = new THREE.Mesh(new THREE.ConeGeometry(.22, .9, 16, 1, true), new THREE.MeshBasicMaterial({ color: C.orange, transparent: true, opacity: .25, side: THREE.DoubleSide, depthWrite: false }));
+  ping.rotation.x = -Math.PI / 2; ping.position.set(0, .21, .85); bot.add(ping);
+  bot.add(shadowDisk(.55, .25));
+  s.floor(10);
+  s.explodable([bot], .35);
+
+  // waypoints: enter from outside, run the path, exit
+  const pts = [st.clone().add(new THREE.Vector3(0, 0, -cell * .9)), ...path.map(([x, z]) => cpos(x, z)), gl.clone().add(new THREE.Vector3(0, 0, cell * .9))];
+  const segs = []; let L = 0;
+  for (let i = 1; i < pts.length; i++) { const l = pts[i].distanceTo(pts[i - 1]); segs.push([pts[i - 1], pts[i], L, l]); L += l; }
+  const speed = .9, pause = 1.4, cycle = L / speed + pause;
+  const trail = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts.map(p => p.clone().setY(.02))), new THREE.LineDashedMaterial({ color: C.rust, dashSize: .12, gapSize: .1 }));
+  trail.computeLineDistances(); s.scene.add(trail);
+  let heading = 0;
+  s.update = (t, dt) => {
+    const d = Math.min((t % cycle) * speed, L);
+    let sg = segs.find(q => d <= q[2] + q[3]) || segs[segs.length - 1];
+    const k = (d - sg[2]) / sg[3];
+    bot.position.copy(sg[0]).lerp(sg[1], k);
+    const dir = sg[1].clone().sub(sg[0]); const want = Math.atan2(dir.x, dir.z);
+    let diff = want - heading; diff = Math.atan2(Math.sin(diff), Math.cos(diff));
+    heading += dt ? diff * Math.min(1, dt * 7) : diff;
+    bot.rotation.y = heading;
+    ping.material.opacity = .12 + .18 * (Math.sin(t * 9) * .5 + .5);
+    trail.material.dashOffset = -t * .3;
+  };
+  s.kick();
+}
+
+// ============ 4. THREE DRONES CARRYING A BOX ============
+function drones(el) {
+  const s = makeStage(el, { bg: C.paper3, fov: 32, cam: [7, 5.2, 8], target: [0, 1.6, 0] });
+  if (!s) return;
+  s.scene.add(gridFloor(14, 28)); s.floor(16);
+  const pillar = at(cyl(.45, .45, 3.2, C.orange, 18), 0, 1.6, 0); s.scene.add(pillar);
+  s.scene.add(at(box(1.4, .6, .6, C.rust), 2.6, .3, -2.2));
+  const goal = new THREE.Group(); goal.position.set(-3, .01, 2.4); s.scene.add(goal);
+  goal.add(at(box(1.2, .02, 1.2, C.mustard, { edges: false }), 0, 0, 0));
+  goal.add(at(box(1.0, .03, .08, C.ink, { edges: false }), 0, .01, 0)); const g2 = at(box(1.0, .03, .08, C.ink, { edges: false }), 0, .01, 0); g2.rotation.y = Math.PI / 2; goal.add(g2);
+
+  function quad() {
+    const q = new THREE.Group();
+    q.add(at(box(.34, .12, .34, C.ink), 0, 0, 0));
+    q.add(at(box(.14, .06, .2, C.mustard), 0, .09, 0));
+    const props = [];
+    for (let i = 0; i < 4; i++) {
+      const a = i * Math.PI / 2 + Math.PI / 4;
+      const arm = box(.62, .04, .06, C.acrylic, { edges: false }); arm.rotation.y = -a; arm.position.set(Math.cos(a) * .3, 0, Math.sin(a) * .3); q.add(arm);
+      q.add(at(cyl(.06, .06, .1, C.orange, 10), Math.cos(a) * .56, .05, Math.sin(a) * .56));
+      const p = new THREE.Mesh(new THREE.CylinderGeometry(.24, .24, .01, 20), new THREE.MeshBasicMaterial({ color: C.ink, transparent: true, opacity: .22, depthWrite: false }));
+      p.position.set(Math.cos(a) * .56, .12, Math.sin(a) * .56); q.add(p);
+      const blade = box(.44, .01, .05, C.ink, { edges: false }); blade.position.copy(p.position); q.add(blade); props.push(blade);
+    }
+    q.userData.props = props; return q;
+  }
+  const team = new THREE.Group(); s.scene.add(team);
+  const payload = at(box(.6, .45, .6, C.card), 0, 0, 0); team.add(payload);
+  const qs = [0, 1, 2].map(i => { const q = quad(); const a = i * Math.PI * 2 / 3; q.userData.off = new THREE.Vector3(Math.cos(a) * 1.05, 1.5, Math.sin(a) * 1.05); team.add(q); return q; });
+  const cables = qs.map(() => { const l = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]), new THREE.LineBasicMaterial({ color: C.ink })); team.add(l); return l; });
+  const sh = shadowDisk(1.6, .18); s.scene.add(sh);
+
+  s.update = (t, dt) => {
+    const a = t * .35;
+    const px = Math.cos(a) * 3.0, pz = Math.sin(a * 1) * 2.4;
+    team.position.set(px, 1.6 + Math.sin(t * 1.3) * .12, pz);
+    team.rotation.y = -a;
+    payload.rotation.z = Math.sin(t * 1.7) * .06; payload.position.y = Math.sin(t * 2.1) * .04;
+    sh.position.set(px, .005, pz);
+    qs.forEach((q, i) => {
+      q.position.copy(q.userData.off).add(new THREE.Vector3(0, Math.sin(t * 2 + i) * .06, 0));
+      q.rotation.x = Math.sin(t + i) * .06; q.rotation.z = Math.cos(t * .8 + i) * .06;
+      q.userData.props.forEach((p, j) => p.rotation.y = t * 40 * (j % 2 ? 1 : -1));
+      const top = q.position.clone().add(new THREE.Vector3(0, -.06, 0));
+      const corner = new THREE.Vector3(Math.sign(q.userData.off.x) * .25, payload.position.y + .22, Math.sign(q.userData.off.z || 1) * .25);
+      cables[i].geometry.setFromPoints([top, corner]);
+    });
+  };
+  s.kick();
+}
+
+// ============ 5. WAE TAMBAK FLOATING UNIT ============
+function solarTexture() {
+  const cv = document.createElement('canvas'); cv.width = 256; cv.height = 160;
+  const g = cv.getContext('2d'); g.fillStyle = '#1E2E57'; g.fillRect(0, 0, 256, 160);
+  g.strokeStyle = '#9FB3D9'; g.lineWidth = 2;
+  for (let x = 0; x <= 256; x += 32) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, 160); g.stroke(); }
+  for (let y = 0; y <= 160; y += 32) { g.beginPath(); g.moveTo(0, y); g.lineTo(256, y); g.stroke(); }
+  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+function wae(el) {
+  const s = makeStage(el, { bg: C.paper3, fov: 30, cam: [5.8, 3.6, 6.4], target: [0, .7, 0] });
+  if (!s) return;
+  // pond water
+  s.scene.fog = new THREE.Fog(C.paper3, 7, 15);
+  const wg = new THREE.PlaneGeometry(30, 30, 60, 60); wg.rotateX(-Math.PI / 2);
+  const water = new THREE.Mesh(wg, new THREE.MeshToonMaterial({ color: C.water, gradientMap: grad, transparent: true, opacity: .92 }));
+  water.receiveShadow = true; s.scene.add(water);
+  const wpos = wg.attributes.position, base = wpos.array.slice();
+  // floating unit
+  const unit = new THREE.Group(); s.scene.add(unit);
+  for (const z of [-.75, .75]) {
+    const p = cyl(.32, .32, 2.6, C.orange, 22); p.rotation.z = Math.PI / 2; unit.add(at(p, 0, .12, z));
+    for (const x of [-1.32, 1.32]) { const cap = cyl(.33, .33, .08, C.red, 22); cap.rotation.z = Math.PI / 2; unit.add(at(cap, x, .12, z)); }
+  }
+  const alu = C.steel;
+  for (const z of [-.75, .75]) unit.add(at(box(2.4, .07, .07, alu), 0, .5, z));
+  for (const x of [-1.05, 0, 1.05]) unit.add(at(box(.07, .07, 1.6, alu), x, .5, 0));
+  for (const [x, z] of [[-1.05, -.75], [1.05, -.75], [-1.05, .75], [1.05, .75]]) unit.add(at(box(.06, .42, .06, alu), x, .32, z));
+  // control box with front panel
+  const cb = new THREE.Group(); cb.position.set(.2, 1.0, 0); unit.add(cb);
+  cb.add(at(box(.9, .9, .62, C.white), 0, 0, 0));
+  cb.add(at(box(.88, .16, .02, C.blue, { edges: false }), 0, -.1, .32));
+  cb.add(at(box(.88, .06, .02, C.orange, { edges: false }), 0, -.22, .32));
+  cb.add(at(box(.18, .18, .02, C.ink, { edges: false }), -.24, .22, .32));
+  for (const x of [.12, .3]) cb.add(at(cyl(.035, .035, .03, x > .2 ? 0x3E8E5A : C.mustard, 10, { edges: false }), x, .22, .32).rotateX(Math.PI / 2));
+  // tilted solar panel on a mast
+  unit.add(at(box(.06, .8, .06, alu), -.85, .9, 0));
+  const panel = new THREE.Group(); panel.position.set(-.85, 1.35, 0); panel.rotation.z = .42; unit.add(panel);
+  const pv = new THREE.Mesh(new THREE.BoxGeometry(1.5, .05, 1.1), [mat(alu), mat(alu), new THREE.MeshToonMaterial({ map: solarTexture(), gradientMap: grad }), mat(alu), mat(alu), mat(alu)]);
+  pv.add(new THREE.LineSegments(new THREE.EdgesGeometry(pv.geometry), edgeMat)); panel.add(pv);
+  // hydrokinetic turbine at the back, half submerged
+  const tb = new THREE.Group(); tb.position.set(1.55, .05, 0); unit.add(tb);
+  const hub = cyl(.08, .08, .2, C.ink, 12); hub.rotation.z = Math.PI / 2; tb.add(hub);
+  const rotor = new THREE.Group(); tb.add(rotor);
+  for (let i = 0; i < 3; i++) { const b = box(.04, .5, .14, C.mustard); b.position.y = .22; const arm = new THREE.Group(); arm.rotation.x = i * Math.PI * 2 / 3; arm.add(b); rotor.add(arm); }
+  // sensor probes hanging into the water
+  for (const z of [-.3, .3]) unit.add(at(cyl(.03, .03, .7, C.ink, 8, { edges: false }), -.2, .05, z));
+  s.tag(panel, 'Solar panel', [0, .2, 0]); s.tag(cb, 'Controller + AIoT', [0, .55, 0]); s.tag(tb, 'Hydrokinetic turbine', [0, .45, 0]); s.tag(unit.children[0], 'Pontoon', [0, .4, 0]); s.tag(unit.children[unit.children.length - 1], 'DO / pH probes', [0, -.2, 0]);
+  s.explodable([unit], .45);
+
+  s.update = (t) => {
+    for (let i = 0; i < wpos.count; i++) {
+      const x = base[i * 3], z = base[i * 3 + 2];
+      wpos.array[i * 3 + 1] = Math.sin(x * .9 + t * 1.2) * .05 + Math.cos(z * 1.1 + t * .9) * .05;
+    }
+    wpos.needsUpdate = true; wg.computeVertexNormals();
+    unit.position.y = Math.sin(t * 1.1) * .05;
+    unit.rotation.x = Math.sin(t * .9) * .025; unit.rotation.z = Math.cos(t * .7) * .02;
+    rotor.rotation.x = t * 3;
+  };
+  s.kick();
+}
+
+
+
+// ---------- little parts used by the hero orbit and the intro burst ----------
+const gear = () => { const g = new THREE.Group(); g.add(cyl(.26, .26, .12, C.orange, 18)); for (let i = 0; i < 10; i++) { const t = box(.1, .12, .12, C.orange); const a = i / 10 * Math.PI * 2; t.position.set(Math.cos(a) * .3, 0, Math.sin(a) * .3); t.rotation.y = -a; g.add(t); } g.add(at(cyl(.08, .08, .14, C.ink, 12), 0, 0, 0)); g.rotation.x = Math.PI / 2; const w = new THREE.Group(); w.add(g); return w; };
+const chip = () => { const g = new THREE.Group(); g.add(box(.5, .08, .5, C.ink)); g.add(at(box(.22, .02, .22, C.steel, { edges: false }), 0, .05, 0)); for (let i = -2; i <= 2; i++) for (const sd of [-1, 1]) { g.add(at(box(.04, .03, .12, C.brass, { edges: false }), i * .09, -.02, sd * .3)); g.add(at(box(.12, .03, .04, C.brass, { edges: false }), sd * .3, -.02, i * .09)); } return g; };
+const wheel = () => { const g = new THREE.Group(); const t = cyl(.3, .3, .14, C.ink, 22); t.rotation.z = Math.PI / 2; g.add(t); const r = cyl(.18, .18, .15, C.blue, 8); r.rotation.z = Math.PI / 2; g.add(r); return g; };
+const drone = () => { const g = new THREE.Group(); g.add(box(.2, .08, .2, C.ink)); const props = []; for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2 + Math.PI / 4; const arm = box(.36, .03, .04, C.acrylic, { edges: false }); arm.rotation.y = -a; arm.position.set(Math.cos(a) * .17, 0, Math.sin(a) * .17); g.add(arm); const p = box(.24, .01, .04, C.orange, { edges: false }); p.position.set(Math.cos(a) * .33, .05, Math.sin(a) * .33); g.add(p); props.push(p); } g.userData.props = props; return g; };
+const lock = () => { const g = new THREE.Group(); g.add(at(box(.38, .3, .14, C.mustard), 0, 0, 0)); const sh = new THREE.Mesh(new THREE.TorusGeometry(.13, .035, 8, 20, Math.PI), mat(C.steel)); sh.position.y = .15; g.add(sh); g.add(at(cyl(.035, .035, .16, C.ink, 8, { edges: false }), 0, -.02, .07).rotateX(Math.PI / 2)); return g; };
+const chain = () => { const g = new THREE.Group(); [[-.26, 0], [0, .12], [.26, 0]].forEach(([x, y], i) => g.add(at(box(.2, .2, .2, i === 1 ? C.orange : C.blue), x, y, 0))); return g; };
+const servo = () => { const g = new THREE.Group(); g.add(box(.42, .22, .22, C.blue)); g.add(at(cyl(.07, .07, .08, C.white, 12), .1, .15, 0)); g.add(at(box(.3, .03, .06, C.white, { edges: false }), .1, .2, 0)); return g; };
+const bolt = () => { const g = new THREE.Group(); g.add(at(cyl(.16, .16, .1, C.steel, 6), 0, .2, 0)); g.add(cyl(.07, .07, .42, C.steel, 10)); return g; };
+
+
+// ============ HERO: PORTRAIT WITH ORBITING OBJECTS ============
+function orbit(el) {
+  const s = makeStage(el, { bg: null, fov: 34, cam: [0, 1.15, 12.3], target: [0, 0, 0], pitch: [-.25, .3], shadow: false });
+  if (!s) return;
+  // portrait disc, always facing the camera
+  const face = new THREE.Group(); s.scene.add(face);
+  const tex = new THREE.TextureLoader().load('assets/img/foto.webp', () => s.kick());
+  tex.colorSpace = THREE.SRGBColorSpace;
+  face.add(new THREE.Mesh(new THREE.CircleGeometry(1.45, 64), new THREE.MeshBasicMaterial({ color: C.paper3 })));
+  const photo = new THREE.Mesh(new THREE.CircleGeometry(1.42, 64), new THREE.MeshBasicMaterial({ map: tex }));
+  photo.position.z = .005; face.add(photo);
+  const ring = (r1, r2, c, z) => { const m = new THREE.Mesh(new THREE.RingGeometry(r1, r2, 72), new THREE.MeshBasicMaterial({ color: c })); m.position.z = z; face.add(m); };
+  ring(1.42, 1.5, C.ink, .01); ring(1.5, 1.6, C.orange, .01); ring(1.6, 1.64, C.ink, .01);
+
+  // tilted orbit system
+  const sys = new THREE.Group(); sys.rotation.set(.38, 0, -.16); s.scene.add(sys);
+  const R = 2.55;
+  const path = new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(Array.from({ length: 120 }, (_, i) => new THREE.Vector3(Math.cos(i / 120 * Math.PI * 2) * R, 0, Math.sin(i / 120 * Math.PI * 2) * R))),
+    new THREE.LineDashedMaterial({ color: C.ink, dashSize: .08, gapSize: .08 }));
+  path.computeLineDistances(); sys.add(path);
+  const sys2 = new THREE.Group(); sys2.rotation.set(-.5, 0, .5); s.scene.add(sys2);
+  const R2 = 3.15;
+  const path2 = new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(Array.from({ length: 140 }, (_, i) => new THREE.Vector3(Math.cos(i / 140 * Math.PI * 2) * R2, 0, Math.sin(i / 140 * Math.PI * 2) * R2))),
+    new THREE.LineDashedMaterial({ color: C.rust, dashSize: .04, gapSize: .12 }));
+  path2.computeLineDistances(); sys2.add(path2);
+
+  const items = [];
+  [gear, chip, wheel, drone, lock, chain].forEach((f, i) => { const o = f(); sys.add(o); items.push({ o, sys: 0, a: i / 6 * Math.PI * 2, sp: .9 + (i % 3) * .5 }); });
+  [servo, bolt, gear].forEach((f, i) => { const o = f(); o.scale.setScalar(.75); sys2.add(o); items.push({ o, sys: 1, a: i / 3 * Math.PI * 2 + .6, sp: 1.3 }); });
+  // a few retro "sparkles"
+  const sparks = [];
+  for (let i = 0; i < 14; i++) { const sp = new THREE.Mesh(new THREE.OctahedronGeometry(.05), new THREE.MeshBasicMaterial({ color: i % 2 ? C.orange : C.ink })); sp.position.set((Math.random() - .5) * 7, (Math.random() - .5) * 5, (Math.random() - .5) * 3 - 1); s.scene.add(sp); sparks.push(sp); }
+
+  let boost = 0;
+  s.onTap = () => { boost = 3.5; };
+  s.update = (t, dt) => {
+    face.quaternion.copy(s.camera.quaternion);
+    boost *= dt ? Math.pow(.25, dt) : 1;
+    const v = .35 + boost;
+    items.forEach(it => {
+      it.a += dt * v * (it.sys ? -.7 : 1);
+      const r = it.sys ? R2 : R;
+      it.o.position.set(Math.cos(it.a) * r, 0, Math.sin(it.a) * r);
+      it.o.rotation.y += dt * it.sp; it.o.rotation.x = Math.sin(t * it.sp) * .4;
+      if (it.o.userData.props) it.o.userData.props.forEach((p, j) => p.rotation.y = t * 30 * (j % 2 ? 1 : -1));
+    });
+    path.material.dashOffset = -t * .2;
+    sparks.forEach((sp, i) => { sp.rotation.y = t * 2 + i; sp.scale.setScalar(.6 + .5 * Math.abs(Math.sin(t * 1.5 + i))); });
+  };
+  s.kick();
+}
+
+// ============ MOGI ROBOT: LIDAR SWEEP + RED BALL ============
+function mogi(el) {
+  const s = makeStage(el, { bg: C.paper3, fov: 32, cam: [7.2, 6.8, 7.8], target: [0, 0, 0] });
+  if (!s) return;
+  s.scene.add(gridFloor(10, 20)); s.floor(12);
+  const walls = [[0, -3, 6.4, .14], [0, 3, 6.4, .14], [-3.2, 0, .14, 6], [3.2, 0, .14, 6], [-1, -.9, 2.2, .14], [1.3, 1.2, .14, 1.8]];
+  walls.forEach(([x, z, w, d]) => s.scene.add(at(box(w, .6, d, 0xD69A92), x, .3, z)));
+  const ball = new THREE.Mesh(new THREE.SphereGeometry(.28, 24, 16), mat(C.red)); ball.position.set(2, .28, -1.9); s.scene.add(ball);
+  const tag = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(.75, .75, .75)), new THREE.LineBasicMaterial({ color: C.orange }));
+  tag.position.copy(ball.position); s.scene.add(tag);
+  const bot = new THREE.Group(); s.scene.add(bot);
+  bot.add(at(box(.7, .18, .9, C.ink), 0, .2, 0));
+  bot.add(at(box(.6, .06, .8, C.orange), 0, .32, 0));
+  for (const x of [-.4, .4]) { const w = cyl(.17, .17, .08, C.ink, 18); w.rotation.z = Math.PI / 2; bot.add(at(w, x, .17, .2)); }
+  bot.add(at(cyl(.06, .06, .1, C.steel, 10), 0, .1, -.32));
+  { const cam = at(box(.18, .12, .08, C.blue), 0, .42, .43); bot.add(cam); s.tag(cam, 'Camera'); }
+  const lidar = new THREE.Group(); lidar.position.set(0, .45, 0); bot.add(lidar);
+  lidar.add(cyl(.12, .12, .14, C.ink, 18));
+  lidar.add(at(cyl(.1, .1, .04, C.mustard, 18, { edges: false }), 0, .09, 0));
+  // scanning fan
+  const fan = new THREE.Mesh(new THREE.CircleGeometry(2.6, 24, 0, .9), new THREE.MeshBasicMaterial({ color: C.orange, transparent: true, opacity: .22, side: THREE.DoubleSide, depthWrite: false }));
+  s.tag(lidar, 'LiDAR', [0, .2, 0]); s.tag(bot.children[0], 'Chassis', [.4, 0, 0]);
+  fan.rotation.x = -Math.PI / 2; const fanHold = new THREE.Group(); fanHold.position.y = .48; fanHold.add(fan); bot.add(fanHold);
+  bot.add(shadowDisk(.8, .25));
+  s.explodable([bot], .4);
+  s.update = (t) => {
+    const a = t * .45;
+    bot.position.set(Math.cos(a) * 1.7 - .2, 0, Math.sin(a) * 1.4 + .2);
+    bot.rotation.y = -a;                     // tangent heading
+    lidar.rotation.y = t * 6; fanHold.rotation.y = t * 6;
+    const toBall = ball.position.clone().sub(bot.position); const fwd = new THREE.Vector3(Math.sin(bot.rotation.y), 0, Math.cos(bot.rotation.y));
+    const seen = toBall.normalize().dot(fwd) > .55;
+    tag.visible = seen || (Math.sin(t * 6) > .6);
+    tag.rotation.y = t;
+  };
+  s.kick();
+}
+
+// ============ WRO: LEGO-STYLE ROBOT ON A MAT ============
+function wro(el) {
+  const s = makeStage(el, { bg: C.paper3, fov: 32, cam: [6.6, 6.4, 7.6], target: [0, .2, -.3] });
+  if (!s) return;
+  { const m = at(box(6, .04, 4, C.white), 0, -.02, 0); m.receiveShadow = true; s.scene.add(m); }
+  [[-2.2, -1.2, C.red], [-2.2, 1.2, C.green], [2.2, -1.2, C.blue], [2.2, 1.2, C.mustard]].forEach(([x, z, c]) => s.scene.add(at(box(1, .02, .8, c, { edges: false }), x, .01, z)));
+  const lineMat = C.ink;
+  [[0, -1.2, 4.4, .06], [0, 1.2, 4.4, .06], [-2.2, 0, .06, 2.4], [2.2, 0, .06, 2.4]].forEach(([x, z, w, d]) => s.scene.add(at(box(w, .02, d, lineMat, { edges: false }), x, .015, z)));
+  // podium with 3rd place lit
+  const pod = new THREE.Group(); pod.position.set(0, 0, -2.8); s.scene.add(pod);
+  pod.add(at(box(.7, .9, .6, C.paper), 0, .45, 0), at(box(.7, .65, .6, C.paper), -.72, .33, 0), at(box(.7, .45, .6, C.orange), .72, .23, 0));
+  const cup = new THREE.Group(); cup.position.set(.72, .46, 0); pod.add(cup);
+  cup.add(at(cyl(.12, .06, .22, C.mustard, 16), 0, .2, 0), at(cyl(.05, .05, .1, C.mustard, 8), 0, .05, 0), at(box(.2, .04, .2, C.ink), 0, 0, 0));
+  // brick robot
+  const bot = new THREE.Group(); s.scene.add(bot);
+  bot.add(at(box(.7, .3, .9, C.white), 0, .32, 0));
+  bot.add(at(box(.6, .18, .5, C.ink), 0, .56, -.1));
+  for (let i = 0; i < 3; i++) for (let j = 0; j < 2; j++) bot.add(at(cyl(.05, .05, .05, C.ink, 10, { edges: false }), -.12 + j * .24, .67, -.28 + i * .18));
+  for (const x of [-.42, .42]) { const w = cyl(.2, .2, .12, C.ink, 18); w.rotation.z = Math.PI / 2; bot.add(at(w, x, .2, .1)); }
+  { const cs = at(box(.12, .1, .12, C.red), 0, .12, .5); bot.add(cs); s.tag(cs, 'Color sensor'); }
+  const arm = new THREE.Group(); arm.position.set(0, .45, .45); bot.add(arm);
+  arm.add(at(box(.5, .06, .4, C.mustard), 0, 0, .2));
+  s.tag(bot.children[0], 'Brick hub', [0, .45, 0]); s.tag(arm, 'Attachment arm', [0, .1, .4]);
+  bot.add(shadowDisk(.7, .25));
+  s.explodable([bot], .35);
+  const corners = [[-2.2, -1.2], [2.2, -1.2], [2.2, 1.2], [-2.2, 1.2]].map(([x, z]) => new THREE.Vector3(x, 0, z));
+  const seg = 4.4 / .9, side = 2.4 / .9, dur = [seg, side, seg, side], T = dur.reduce((a, b) => a + b);
+  s.update = (t) => {
+    let u = t % T, i = 0; while (u > dur[i]) { u -= dur[i]; i++; }
+    const a = corners[i], b = corners[(i + 1) % 4], k = u / dur[i];
+    bot.position.copy(a).lerp(b, k);
+    const d = b.clone().sub(a); bot.rotation.y = Math.atan2(d.x, d.z);
+    arm.rotation.x = -Math.max(0, Math.sin(t * 2.2)) * .6;
+    cup.rotation.y = t;
+  };
+  s.kick();
+}
+
+
+// ============ INTRO: PARTS BURST OUT OF THE SUN ============
+function introBurst() {
+  const host = document.getElementById('intro'); if (!host) return;
+  let renderer;
+  try { renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true }); } catch (e) { return; }
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5)); renderer.setClearColor(0, 0);
+  const cv = renderer.domElement; cv.className = 'intro-gl'; host.appendChild(cv);
+  const scene = new THREE.Scene();
+  scene.add(new THREE.HemisphereLight(0xFFF6E6, 0x8C7F6A, 1.2));
+  const sun = new THREE.DirectionalLight(0xFFFFFF, 1.6); sun.position.set(3, 6, 8); scene.add(sun);
+  const camera = new THREE.PerspectiveCamera(40, 1, .1, 100); camera.position.set(0, 0, 12);
+  const size = () => { renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); };
+  size(); addEventListener('resize', size);
+  const makers = [gear, chip, wheel, drone, lock, chain, servo, bolt];
+  const parts = [];
+  const N = innerWidth < 700 ? 14 : 22;
+  for (let i = 0; i < N; i++) {
+    const o = makers[i % makers.length](); o.scale.setScalar(0); scene.add(o);
+    const a = (i / N) * Math.PI * 2 + Math.random() * .3;
+    const sp = 5 + Math.random() * 6;
+    parts.push({ o, v: new THREE.Vector3(Math.cos(a) * sp, Math.sin(a) * sp * .8, 2 + Math.random() * 6), spin: new THREE.Vector3(Math.random() * 6 - 3, Math.random() * 6 - 3, Math.random() * 6 - 3), size: 1.1 + Math.random() * 1.2, delay: Math.random() * .12 });
+  }
+  let t0 = 0, go = false;
+  const clock = new THREE.Clock();
+  function frame() {
+    const dt = Math.min(clock.getDelta(), .05);
+    if (go) {
+      const t = (performance.now() - t0) / 1000;
+      for (const p of parts) {
+        const u = Math.max(0, t - p.delay);
+        p.o.position.copy(p.v).multiplyScalar(u).add(new THREE.Vector3(0, -2.2 * u * u, 0));
+        p.o.scale.setScalar(p.size * Math.min(1, u * 7));
+        p.o.rotation.x += p.spin.x * dt; p.o.rotation.y += p.spin.y * dt; p.o.rotation.z += p.spin.z * dt;
+        if (p.o.userData.props) p.o.userData.props.forEach((q, j) => q.rotation.y += dt * 40 * (j % 2 ? 1 : -1));
+      }
+      if (t > 2.2) { renderer.dispose(); cv.remove(); return; }
+    }
+    renderer.render(scene, camera);
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+  window.__introBurst = () => { go = true; t0 = performance.now(); clock.getDelta(); };
+}
+
+// ---------- boot: build each scene when it gets near the screen ----------
+if (!REDUCE) introBurst();
+const builders = { orbit, balancer, scara, ddmr, mogi, drones, wae, wro };
+const io = new IntersectionObserver(es => es.forEach(e => {
+  if (!e.isIntersecting) return;
+  io.unobserve(e.target);
+  const fn = builders[e.target.dataset.scene];
+  if (fn) fn(e.target);
+}), { rootMargin: '300px 0px' });
+document.querySelectorAll('[data-scene]').forEach(el => io.observe(el));
