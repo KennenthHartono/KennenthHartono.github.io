@@ -58,6 +58,16 @@
   const $$ = (s, r = document) => [...r.querySelectorAll(s)];
   const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
+  // light / dark theme
+  const root = document.documentElement, tb = $('#themeBtn');
+  const setLbl = () => { const d = root.dataset.theme === 'dark'; tb.querySelector('.lbl').textContent = d ? 'Light' : 'Dark'; tb.setAttribute('aria-pressed', d); };
+  setLbl();
+  tb.addEventListener('click', () => {
+    root.dataset.theme = root.dataset.theme === 'dark' ? 'light' : 'dark';
+    try { localStorage.setItem('theme', root.dataset.theme); } catch (e) {}
+    setLbl(); dispatchEvent(new Event('themechange'));
+  });
+
   // mobile menu
   const btn = $('#menuBtn'), menu = $('#menu');
   btn.addEventListener('click', () => {

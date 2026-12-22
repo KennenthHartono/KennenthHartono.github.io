@@ -9,6 +9,19 @@ const C = {
   white: 0xEDE8DC, brass: 0xC9A24B, water: 0x4F8A93, card: 0xC89B5E, rust: 0xB4431A,
 };
 
+// ---------- theme (light / dark) ----------
+const isDark = () => document.documentElement.dataset.theme === 'dark';
+const TH = { bg: [0xFBF8F1, 0x27221D], grid: [0xD9CFBA, 0x3F372F], line: [0x1E1A16, 0xF1EADB] };
+const themed = { stages: [], grids: [], lines: [], floors: [] };
+function applyTheme() {
+  const d = isDark() ? 1 : 0;
+  themed.stages.forEach(st => { st.renderer.setClearColor(TH.bg[d], 1); if (st.scene.fog) st.scene.fog.color.setHex(TH.bg[d]); st.kick && st.kick(); });
+  themed.grids.forEach(g => { const m = Array.isArray(g.material) ? g.material : [g.material]; m.forEach(x => x.color.setHex(g.userData.dark ? g.userData.dark[d] : TH.grid[d])); });
+  themed.lines.forEach(m => m.color.setHex(TH.line[d]));
+  themed.floors.forEach(m => m.opacity = d ? .38 : .16);
+}
+addEventListener('themechange', applyTheme);
+
 // ---------- shared look: toon shading + ink edges ----------
 const grad = new THREE.DataTexture(new Uint8Array([90, 170, 255]), 3, 1, THREE.RedFormat);
 grad.minFilter = grad.magFilter = THREE.NearestFilter; grad.needsUpdate = true;
@@ -37,7 +50,11 @@ function shadowDisk(r = 1.4, opacity = .22) {
   m.rotation.x = -Math.PI / 2; m.position.y = .002; return m;
 }
 function gridFloor(size, div, color = 0xD9CFBA) {
-  const g = new THREE.GridHelper(size, div, color, color); g.position.y = 0.001; return g;
+  const g = new THREE.GridHelper(size, div, color, color); g.position.y = 0.001;
+  if (color !== 0xD9CFBA) g.userData.dark = [color, 0x3A332C];
+  themed.grids.push(g);
+  const d = isDark() ? 1 : 0; g.material.color.setHex(g.userData.dark ? g.userData.dark[d] : TH.grid[d]);
+  return g;
 }
 
 // ---------- scene runner ----------
@@ -47,7 +64,7 @@ function makeStage(el, { bg = null, fov = 30, cam = [5, 4, 6], target = [0, 1, 0
   try { renderer = new THREE.WebGLRenderer({ antialias: true, alpha: bg === null }); }
   catch (e) { el.classList.add('no-gl'); el.textContent = '3D preview needs WebGL.'; return null; }
   renderer.setPixelRatio(Math.min(devicePixelRatio, SMALL ? 1.5 : 1.75));
-  if (bg !== null) renderer.setClearColor(bg, 1); else renderer.setClearColor(0, 0);
+  if (bg !== null) renderer.setClearColor(TH.bg[isDark() ? 1 : 0], 1); else renderer.setClearColor(0, 0);
   if (shadow) { renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; }
   el.appendChild(renderer.domElement);
   renderer.domElement.style.cssText = 'width:100%;height:100%;display:block';
@@ -104,7 +121,7 @@ function makeStage(el, { bg = null, fov = 30, cam = [5, 4, 6], target = [0, 1, 0
   // a floor that only shows shadows
   stage.floor = (size = 12, y = 0) => {
     if (!shadow) return;
-    const f = new THREE.Mesh(new THREE.PlaneGeometry(size, size), new THREE.ShadowMaterial({ opacity: .16 }));
+    const f = new THREE.Mesh(new THREE.PlaneGeometry(size, size), new THREE.ShadowMaterial({ opacity: isDark() ? .38 : .16 })); themed.floors.push(f.material);
     f.rotation.x = -Math.PI / 2; f.position.y = y + .003; f.receiveShadow = true; scene.add(f);
   };
   // label a part: the tag follows the object, explode moves the object
@@ -172,6 +189,7 @@ function makeStage(el, { bg = null, fov = 30, cam = [5, 4, 6], target = [0, 1, 0
   }
   function kick() { if (stage.visible && !stage.running) { stage.running = true; clock.getDelta(); requestAnimationFrame(frame); } }
   stage.kick = kick;
+  if (bg !== null) themed.stages.push(stage);
   new IntersectionObserver(es => es.forEach(en => {
     stage.visible = en.isIntersecting && el.offsetParent !== null;
     if (stage.visible) kick(); else stage.running = false;
@@ -456,7 +474,7 @@ function wae(el) {
   const s = makeStage(el, { bg: C.paper3, fov: 30, cam: [5.8, 3.6, 6.4], target: [0, .7, 0] });
   if (!s) return;
   // pond water
-  s.scene.fog = new THREE.Fog(C.paper3, 7, 15);
+  s.scene.fog = new THREE.Fog(TH.bg[isDark() ? 1 : 0], 7, 15);
   const wg = new THREE.PlaneGeometry(30, 30, 60, 60); wg.rotateX(-Math.PI / 2);
   const water = new THREE.Mesh(wg, new THREE.MeshToonMaterial({ color: C.water, gradientMap: grad, transparent: true, opacity: .92 }));
   water.receiveShadow = true; s.scene.add(water);
@@ -537,7 +555,8 @@ function orbit(el) {
   const sys = new THREE.Group(); sys.rotation.set(.38, 0, -.16); s.scene.add(sys);
   const R = 2.55;
   const path = new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(Array.from({ length: 120 }, (_, i) => new THREE.Vector3(Math.cos(i / 120 * Math.PI * 2) * R, 0, Math.sin(i / 120 * Math.PI * 2) * R))),
-    new THREE.LineDashedMaterial({ color: C.ink, dashSize: .08, gapSize: .08 }));
+    new THREE.LineDashedMaterial({ color: TH.line[isDark() ? 1 : 0], dashSize: .08, gapSize: .08 }));
+  themed.lines.push(path.material);
   path.computeLineDistances(); sys.add(path);
   const sys2 = new THREE.Group(); sys2.rotation.set(-.5, 0, .5); s.scene.add(sys2);
   const R2 = 3.15;
@@ -550,7 +569,7 @@ function orbit(el) {
   [servo, bolt, gear].forEach((f, i) => { const o = f(); o.scale.setScalar(.75); sys2.add(o); items.push({ o, sys: 1, a: i / 3 * Math.PI * 2 + .6, sp: 1.3 }); });
   // a few retro "sparkles"
   const sparks = [];
-  for (let i = 0; i < 14; i++) { const sp = new THREE.Mesh(new THREE.OctahedronGeometry(.05), new THREE.MeshBasicMaterial({ color: i % 2 ? C.orange : C.ink })); sp.position.set((Math.random() - .5) * 7, (Math.random() - .5) * 5, (Math.random() - .5) * 3 - 1); s.scene.add(sp); sparks.push(sp); }
+  for (let i = 0; i < 14; i++) { const sp = new THREE.Mesh(new THREE.OctahedronGeometry(.05), new THREE.MeshBasicMaterial({ color: i % 2 ? C.orange : TH.line[isDark() ? 1 : 0] })); if (!(i % 2)) themed.lines.push(sp.material); sp.position.set((Math.random() - .5) * 7, (Math.random() - .5) * 5, (Math.random() - .5) * 3 - 1); s.scene.add(sp); sparks.push(sp); }
 
   let boost = 0;
   s.onTap = () => { boost = 3.5; };
