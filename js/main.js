@@ -43,7 +43,7 @@
 
   // light / dark theme
   const root = document.documentElement, tb = $('#themeBtn');
-  const setLbl = () => { const d = root.dataset.theme === 'dark'; tb.querySelector('.lbl').textContent = d ? 'Light' : 'Dark'; tb.setAttribute('aria-pressed', d); };
+  const setLbl = () => { const d = root.dataset.theme === 'dark'; tb.querySelector('.lbl').textContent = d ? 'Light' : 'Dark'; tb.setAttribute('aria-pressed', d); $('#themeColor').content = d ? '#191613' : '#F1EADB'; };
   setLbl();
   const flip = () => {
     root.dataset.theme = root.dataset.theme === 'dark' ? 'light' : 'dark';

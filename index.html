@@ -15,13 +15,12 @@
 <meta property="og:type" content="website">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="canonical" href="https://kennenthhartono.github.io/">
-<meta name="theme-color" content="#F1EADB" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#191613" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" id="themeColor" content="#F1EADB">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='30' fill='%23E2622B'/%3E%3Crect x='2' y='36' width='60' height='5' fill='%23F1EADB'/%3E%3Crect x='2' y='46' width='60' height='5' fill='%23F1EADB'/%3E%3C/svg%3E">
 <link rel="preload" href="assets/fonts/fraunces.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="assets/fonts/space-grotesk.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="css/style.css">
-<script>try{var t=localStorage.getItem("theme");if(!t)t=matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light";document.documentElement.dataset.theme=t}catch(e){}</script>
+<script>try{var t=localStorage.getItem("theme");document.documentElement.dataset.theme=t==="dark"?"dark":"light"}catch(e){}</script>
 <noscript><style>.intro{display:none}</style></noscript>
 <script type="importmap">{"imports":{"three":"./js/three.module.min.js"}}</script>
 <link rel="modulepreload" href="js/three.module.min.js">
@@ -70,6 +69,7 @@
     <div class="hero-cta">
       <a class="btn" href="#about">About me</a>
       <a class="btn ghost" href="#work">See the work</a>
+      <a class="cv-link" href="assets/cv/CV_Kennenth_Hartono.pdf" download hreflang="id">Download CV <span>PDF, in Indonesian</span></a>
     </div>
     <p class="status"><span class="pip" aria-hidden="true"></span>Open to internships &amp; collaboration · Surabaya, Indonesia</p>
   </div>
@@ -258,8 +258,8 @@
       <li><p class="when mono">2025 – now</p><div><h3>Freelance Web3 Bug Hunter</h3><p class="org">Independent</p><p>Looking for and reporting vulnerabilities in Web3 protocols and smart contracts.</p></div></li>
       <li><p class="when mono">2025 – now</p><div><h3>Education Staff</h3><p class="org">Society of Renewable Energy, EEPIS</p><p>Preparing learning materials and supporting training programs on sustainability.</p></div></li>
       <li><p class="when mono">2026</p><div><h3>Internal Affairs Staff</h3><p class="org">Student Representative Council (DPM), EEPIS</p><p>Assessed staff performance and coordinated comparative studies with other student bodies.</p></div></li>
-      <li><p class="when mono">2026</p><div><h3>Staff</h3><p class="org">General Election Commission (KPU), EEPIS</p><p>Helped run the campus student election.</p></div></li>
-      <li><p class="when mono">2025 – 2026</p><div><h3>Vice Head, Information &amp; Communication</h3><p class="org">Mechatronics Engineering Student Association, EEPIS</p><p>Co-led eight staff running social media and internal communication for 300+ members.</p></div></li>
+      <li><p class="when mono">2026</p><div><h3>Staff</h3><p class="org">General Election Commission (KPU), EEPIS</p><p>Ran and supervised the student executive election: administration, voter outreach and vote counting.</p></div></li>
+      <li><p class="when mono">2025 – 2026</p><div><h3>Information &amp; Communication Staff</h3><p class="org">Mechatronics Engineering Student Association, EEPIS</p><p>Ran social media and internal communication for 400+ members as part of the division team.</p></div></li>
       <li><p class="when mono">2025</p><div><h3>Public Relations Coordinator</h3><p class="org">Surabaya Combined Prayer Fellowship</p><p>Communications and publications for a city-wide event with student communities from six universities.</p></div></li>
       <li><p class="when mono">2024 – 2025</p><div><h3>Vice Chairperson</h3><p class="org">Christian Student Activity Unit (UK3), EEPIS</p><p>Oversaw activities and events and supported collaboration with campus communities.</p></div></li>
       <li><p class="when mono">2024</p><div><h3>Judge &amp; Committee</h3><p class="org">Fun Robo Tournament &amp; Lego Bricks Competition Jogja</p><p>Judged participants and helped run both robotics events.</p></div></li>
@@ -336,6 +336,7 @@
       <li><span class="mono">Proton</span><a href="mailto:kennenth@proton.me">kennenth@proton.me</a></li>
       <li><span class="mono">LinkedIn</span><a href="https://linkedin.com/in/kennenthhartono" target="_blank" rel="noopener">linkedin.com/in/kennenthhartono</a></li>
       <li><span class="mono">Phone</span><a href="tel:+6281215064335">+62 812 1506 4335</a></li>
+      <li><span class="mono">CV</span><a href="assets/cv/CV_Kennenth_Hartono.pdf" download hreflang="id">Download PDF (Indonesian)</a></li>
     </ul>
     <form class="cform" id="cform" action="https://formspree.io/f/mojpedbz" method="POST">
       <label>Name<input name="name" required autocomplete="name"></label>
