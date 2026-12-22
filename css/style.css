@@ -388,3 +388,20 @@ body,.nav,.tools,.cert,.tool-grid a,.frame{transition:background-color .35s ease
 .cv-link span{display:block;font-weight:400;font-size:12px;color:var(--soft)}
 .cv-link:hover{color:var(--rust)}
 @media (max-width:560px){.cv-link{margin-left:0}}
+
+/* ---------- CUSTOM CURSOR ---------- */
+.has-cur, .has-cur *{cursor:none!important}
+.has-cur input,.has-cur textarea{cursor:text!important}
+.has-cur dialog,.has-cur dialog *{cursor:auto!important}
+.has-cur dialog button{cursor:pointer!important}
+.cur{position:fixed;left:0;top:0;z-index:200;pointer-events:none;transition:opacity .15s}
+.cur.off,.cur.gone{opacity:0}
+.cur>*{position:absolute;left:0;top:0;pointer-events:none}
+.cur-dot::before{content:"";position:absolute;width:8px;height:8px;margin:-4px;border-radius:50%;background:#1E1A16;box-shadow:0 0 0 2px #F1EADB;transition:scale .15s}
+.cur-ring::before{content:"";position:absolute;width:34px;height:34px;margin:-17px;box-sizing:border-box;border-radius:50%;border:2.5px solid var(--orange);transition:scale .2s cubic-bezier(.2,.9,.2,1),background-color .2s,border-color .2s}
+.cur.link .cur-ring::before{scale:1.45;background:rgba(227,176,60,.35);border-color:var(--mustard)}
+.cur.link .cur-dot::before{scale:.7}
+.cur.down .cur-ring::before{scale:.75}
+.cur-tag::before{content:none}
+.cur-tag{font-size:11px;font-weight:700;line-height:1;color:#1E1A16;white-space:nowrap}
+.cur-tag:not(:empty){padding:5px 8px;margin:20px 0 0 20px;background:#E3B03C;border:1.5px solid #1E1A16}

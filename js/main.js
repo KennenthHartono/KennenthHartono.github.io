@@ -131,5 +131,38 @@
   addEventListener('scroll', () => { if (!queued) { queued = true; requestAnimationFrame(onScroll); } }, { passive: true });
   addEventListener('resize', onScroll); onScroll();
 
+  // custom cursor, mouse only: dot = exact point, ring trails behind, tag says what a click does
+  const cur = $('#cur');
+  if (cur && matchMedia('(hover: hover) and (pointer: fine)').matches) {
+    const [ring, dot, tag] = cur.children;
+    let x = 0, y = 0, rx = 0, ry = 0, on = false, raf = 0;
+    const place = (el, px, py) => { el.style.transform = `translate(${px}px,${py}px)`; };
+    const loop = () => {
+      rx += (x - rx) * (reduce ? 1 : .22); ry += (y - ry) * (reduce ? 1 : .22);
+      place(ring, rx, ry);
+      raf = Math.hypot(x - rx, y - ry) > .1 ? requestAnimationFrame(loop) : 0;
+    };
+    const look = t => {
+      const el = t && t.closest ? t : root;
+      const native = el.closest('input, textarea, dialog');   // keep the I-beam in fields; dialogs sit above the cursor layer
+      const link = el.closest('a, button, .zoom, .intro');
+      cur.classList.toggle('off', !!native);
+      cur.classList.toggle('link', !!link);
+      tag.textContent = native ? '' : el.closest('.intro') ? 'skip' : el.closest('.zoom') ? 'open' : el.closest('.tool-grid a') ? 'visit' : el.closest('[download]') ? 'download' : el.tagName === 'CANVAS' ? 'drag' : '';
+    };
+    addEventListener('pointermove', e => {
+      if (e.pointerType !== 'mouse') return;
+      x = e.clientX; y = e.clientY;
+      if (!on) { on = true; rx = x; ry = y; cur.hidden = false; root.classList.add('has-cur'); }
+      cur.classList.remove('gone');
+      place(dot, x, y); place(tag, x, y); look(e.target);
+      if (!raf) raf = requestAnimationFrame(loop);
+    }, { passive: true });
+    addEventListener('scroll', () => { if (on) look(document.elementFromPoint(x, y)); }, { passive: true });
+    addEventListener('pointerdown', () => cur.classList.add('down'));
+    ['pointerup', 'pointercancel'].forEach(n => addEventListener(n, () => cur.classList.remove('down')));
+    root.addEventListener('mouseleave', () => cur.classList.add('gone'));
+  }
+
   $('#yr').textContent = new Date().getFullYear();
 })();
