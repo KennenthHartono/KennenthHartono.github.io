@@ -331,3 +331,6 @@ html.intro-on{overflow:hidden}
 
 .links{display:flex;flex-wrap:wrap;gap:8px 22px;margin:6px 0 0}
 .proj.feature .link-arrow{color:var(--paper)}
+.t-img{display:block;height:auto;width:calc(100% + 44px);max-width:none;margin:-22px -22px 10px;aspect-ratio:16/10;object-fit:cover;object-position:top;border-bottom:2px solid var(--ink);transition:transform .4s}
+.tool-grid a{overflow:hidden}
+.tool-grid a:hover .t-img{transform:scale(1.03)}
