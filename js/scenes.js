@@ -15,10 +15,11 @@ const TH = { bg: [0xFBF8F1, 0x27221D], grid: [0xD9CFBA, 0x3F372F], line: [0x1E1A
 const themed = { stages: [], grids: [], lines: [], floors: [] };
 function applyTheme() {
   const d = isDark() ? 1 : 0;
-  themed.stages.forEach(st => { st.renderer.setClearColor(TH.bg[d], 1); if (st.scene.fog) st.scene.fog.color.setHex(TH.bg[d]); st.kick && st.kick(); });
+  themed.stages.forEach(st => { if (st.scene.fog) st.scene.fog.color.setHex(TH.bg[d]); });
   themed.grids.forEach(g => { const m = Array.isArray(g.material) ? g.material : [g.material]; m.forEach(x => x.color.setHex(g.userData.dark ? g.userData.dark[d] : TH.grid[d])); });
   themed.lines.forEach(m => m.color.setHex(TH.line[d]));
   themed.floors.forEach(m => m.opacity = d ? .38 : .16);
+  themed.stages.forEach(st => { if (st.ready) st.draw(); });
 }
 addEventListener('themechange', applyTheme);
 
@@ -53,21 +54,37 @@ function gridFloor(size, div, color = 0xD9CFBA) {
   const g = new THREE.GridHelper(size, div, color, color); g.position.y = 0.001;
   if (color !== 0xD9CFBA) g.userData.dark = [color, 0x3A332C];
   themed.grids.push(g);
-  const d = isDark() ? 1 : 0; g.material.color.setHex(g.userData.dark ? g.userData.dark[d] : TH.grid[d]);
+  g.material.vertexColors = false; const d = isDark() ? 1 : 0; g.material.color.setHex(g.userData.dark ? g.userData.dark[d] : TH.grid[d]);
   return g;
 }
 
-// ---------- scene runner ----------
+// ---------- one WebGL context for the whole page ----------
+// Phones allow only a handful of live contexts, so every scene is drawn by the same
+// renderer and copied into its own plain 2D canvas.
 const SMALL = innerWidth < 760;
+const GL = (() => {
+  let r;
+  try { r = new THREE.WebGLRenderer({ antialias: true, alpha: true }); } catch (e) { return null; }
+  r.setPixelRatio(1); r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFSoftShadowMap;
+  let W = 0, H = 0;
+  return {
+    draw(scene, camera, ctx, w, h, bg) {
+      if (w > W || h > H) { W = Math.max(W, w); H = Math.max(H, h); r.setSize(W, H, false); }
+      r.setViewport(0, 0, w, h); r.setScissor(0, 0, w, h); r.setScissorTest(true);
+      if (bg === null) r.setClearColor(0, 0); else r.setClearColor(bg, 1);
+      r.render(scene, camera);
+      ctx.clearRect(0, 0, w, h);
+      ctx.drawImage(r.domElement, 0, H - h, w, h, 0, 0, w, h);
+    },
+  };
+})();
+
+// ---------- scene runner ----------
 function makeStage(el, { bg = null, fov = 30, cam = [5, 4, 6], target = [0, 1, 0], yawDrag = true, pitch = [-0.15, 0.35], shadow = true } = {}) {
-  let renderer;
-  try { renderer = new THREE.WebGLRenderer({ antialias: true, alpha: bg === null }); }
-  catch (e) { el.classList.add('no-gl'); el.textContent = '3D preview needs WebGL.'; return null; }
-  renderer.setPixelRatio(Math.min(devicePixelRatio, SMALL ? 1.5 : 1.75));
-  if (bg !== null) renderer.setClearColor(TH.bg[isDark() ? 1 : 0], 1); else renderer.setClearColor(0, 0);
-  if (shadow) { renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; }
-  el.appendChild(renderer.domElement);
-  renderer.domElement.style.cssText = 'width:100%;height:100%;display:block';
+  if (!GL) { el.classList.add('no-gl'); el.textContent = 'This 3D model needs WebGL.'; return null; }
+  const cv = document.createElement('canvas'); cv.style.cssText = 'width:100%;height:100%;display:block';
+  el.appendChild(cv);
+  const ctx = cv.getContext('2d'), DPR = Math.min(devicePixelRatio || 1, SMALL ? 1.5 : 1.75);
 
   const scene = new THREE.Scene();
   scene.add(new THREE.HemisphereLight(0xFFF6E6, 0x8C7F6A, 1.15));
@@ -82,21 +99,23 @@ function makeStage(el, { bg = null, fov = 30, cam = [5, 4, 6], target = [0, 1, 0
   const camera = new THREE.PerspectiveCamera(fov, 1, .05, 200);
   const tgt = new THREE.Vector3(...target);
   const base = new THREE.Vector3(...cam).sub(tgt);
-  const radius = base.length();
-  let yaw = Math.atan2(base.x, base.z), pit = Math.asin(base.y / radius);
+  const R0 = base.length();
+  let yaw = Math.atan2(base.x, base.z), pit = Math.asin(base.y / R0);
   const pit0 = pit;
   let vy = 0, dragging = false, lastX = 0, lastY = 0, idle = 0, moved = 0;
   let px = 0, py = 0, ppx = 0, ppy = 0;          // pointer parallax (target, eased)
   let scrollYaw = 0;
 
+  let zoom = 1, stage = { ex: 0 };
   function placeCam() {
+    const radius = R0 * zoom;
     const y = yaw + ppx * .22 + scrollYaw, p = pit + ppy * .1;
     camera.position.set(tgt.x + radius * Math.cos(p) * Math.sin(y), tgt.y + radius * Math.sin(p), tgt.z + radius * Math.cos(p) * Math.cos(y));
     camera.lookAt(tgt);
+    const e = stage.ex || 0; if (e) camera.position.y += stage.exLift * e;
   }
   placeCam();
 
-  const cv = renderer.domElement;
   cv.addEventListener('pointerdown', e => { dragging = true; moved = 0; lastX = e.clientX; lastY = e.clientY; cv.setPointerCapture(e.pointerId); });
   cv.addEventListener('pointermove', e => {
     const r = cv.getBoundingClientRect();
@@ -108,13 +127,13 @@ function makeStage(el, { bg = null, fov = 30, cam = [5, 4, 6], target = [0, 1, 0
     idle = 0;
   });
   cv.addEventListener('pointerleave', () => { px = py = 0; });
-  const end = () => { dragging = false; };
+  const end = e => { dragging = false; if (e.pointerType === 'touch') px = py = 0; };
   cv.addEventListener('pointerup', end); cv.addEventListener('pointercancel', end);
 
   // HTML layer for part labels
   const layer = document.createElement('div'); layer.className = 'tags3d'; el.appendChild(layer);
 
-  const stage = { renderer, scene, camera, el, update: null, onTap: null, t: 0, visible: false, running: false,
+  stage = { scene, camera, el, hold: false, exZoom: 1.18, exLift: 0, update: null, onTap: null, t: 0, visible: false, running: false,
     tags: [], explodeParts: [], ex: 0, exTarget: 0 };
   cv.addEventListener('click', () => { if (moved < 6 && stage.onTap) { stage.onTap(); kick(); } });
 
@@ -125,10 +144,10 @@ function makeStage(el, { bg = null, fov = 30, cam = [5, 4, 6], target = [0, 1, 0
     f.rotation.x = -Math.PI / 2; f.position.y = y + .003; f.receiveShadow = true; scene.add(f);
   };
   // label a part: the tag follows the object, explode moves the object
-  stage.tag = (obj, text, off = [0, .15, 0]) => {
+  stage.tag = (obj, text, off = [0, .15, 0], side = 0) => {
     const a = new THREE.Object3D(); a.position.set(...off); obj.add(a);
     const d = document.createElement('span'); d.className = 'tag3d'; d.textContent = text; layer.appendChild(d);
-    stage.tags.push({ a, d }); return obj;
+    stage.tags.push({ a, d, side }); return obj;
   };
   // exploded view: push the given children out from their group's centre
   stage.explodable = (groups, dist = .6) => {
@@ -143,16 +162,22 @@ function makeStage(el, { bg = null, fov = 30, cam = [5, 4, 6], target = [0, 1, 0
         stage.explodeParts.push({ o: ch, base: ch.position.clone(), dir, dist });
       }
     }
-    const bar = document.createElement('div'); bar.className = 'tool3d';
     const b = document.createElement('button'); b.type = 'button'; b.textContent = 'Explode parts'; b.setAttribute('aria-pressed', 'false');
     b.addEventListener('click', e => { e.stopPropagation(); stage.exTarget = stage.exTarget ? 0 : 1; b.setAttribute('aria-pressed', !!stage.exTarget); b.textContent = stage.exTarget ? 'Assemble' : 'Explode parts'; el.classList.toggle('exploded', !!stage.exTarget); kick(); });
-    bar.appendChild(b); el.appendChild(bar);
+    stage.assemble = () => { if (stage.exTarget) b.click(); };
+    stage.bar().appendChild(b);
   };
+  let barEl = null;
+  stage.bar = () => { if (!barEl) { barEl = document.createElement('div'); barEl.className = 'tool3d'; el.appendChild(barEl); } return barEl; };
 
   function size() {
     const w = el.clientWidth, h = el.clientHeight; if (!w || !h) return;
-    renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix();
+    const W = Math.round(w * DPR), H = Math.round(h * DPR);
+    if (cv.width === W && cv.height === H) return;
+    cv.width = W; cv.height = H; camera.aspect = w / h; camera.updateProjectionMatrix();
+    if (stage.ready) stage.draw();
   }
+  stage.draw = () => GL.draw(scene, camera, ctx, cv.width, cv.height, bg === null ? null : TH.bg[isDark() ? 1 : 0]);
   new ResizeObserver(size).observe(el); size();
 
   const v3 = new THREE.Vector3();
@@ -163,38 +188,54 @@ function makeStage(el, { bg = null, fov = 30, cam = [5, 4, 6], target = [0, 1, 0
     if (!REDUCE) stage.t += dt;
     if (!dragging) {
       vy *= .93; yaw += vy; idle += dt;
-      if (idle > 2.5 && !REDUCE) yaw += dt * .12;
+      if (idle > 2.5 && !REDUCE && !stage.hold) yaw += dt * .12;
       if (idle > 2.5) pit += (pit0 - pit) * Math.min(1, dt * 1.5);
     }
     ppx += (px - ppx) * Math.min(1, dt * 3); ppy += (py - ppy) * Math.min(1, dt * 3);
-    if (!REDUCE) { const r = el.getBoundingClientRect(); const c = (r.top + r.height / 2 - innerHeight / 2) / innerHeight; scrollYaw = Math.max(-1, Math.min(1, c)) * .7; }
+    if (!REDUCE && !stage.hold) { const r = el.getBoundingClientRect(); const c = (r.top + r.height / 2 - innerHeight / 2) / innerHeight; scrollYaw = Math.max(-1, Math.min(1, c)) * .7; }
+    zoom += ((stage.hold ? (el.clientWidth < 420 ? 1.45 : 1.25) : stage.exTarget ? stage.exZoom : 1) - zoom) * Math.min(1, dt * 4);
     placeCam();
-    if (stage.update) stage.update(stage.t, REDUCE ? 0 : dt);
+    if (stage.update) stage.update(stage.t, REDUCE ? 0 : dt, dt);
     // explode easing
     stage.ex += (stage.exTarget - stage.ex) * (REDUCE ? 1 : Math.min(1, dt * 5));
     const e = stage.ex * stage.ex * (3 - 2 * stage.ex);
     for (const p of stage.explodeParts) p.o.position.copy(p.base).addScaledVector(p.dir, p.dist * e);
-    renderer.render(scene, camera);
+    stage.draw(); stage.ready = true;
     // labels
     if (stage.tags.length) {
       const w = el.clientWidth, h = el.clientHeight, show = stage.ex > .5;
-      for (const { a, d } of stage.tags) {
-        a.getWorldPosition(v3); v3.project(camera);
-        d.style.transform = `translate(${(v3.x * .5 + .5) * w}px,${(-v3.y * .5 + .5) * h}px) translate(-50%,-120%)`;
-        d.style.opacity = show && v3.z < 1 ? 1 : 0;
+      if (show) {
+        // place labels above their part, stacking upward when two would overlap
+        const L = stage.tags.map(T => {
+          if (!T.w) { T.w = T.d.offsetWidth; T.h = T.d.offsetHeight; }
+          T.a.getWorldPosition(v3); v3.project(camera);
+          const ax = (v3.x * .5 + .5) * w, ay = (-v3.y * .5 + .5) * h;
+          return { T, ax, ay, x: Math.max(4, Math.min(w - T.w - 8, T.side < 0 ? ax - T.w + 4 : T.side > 0 ? ax - 4 : ax - T.w / 2)), y: ay - T.h - 12 };
+        }).sort((p, q) => q.y - p.y);
+        L.forEach((p, i) => {
+          for (let n = 0; n < 8; n++) {
+            const hit = L.slice(0, i).find(q => p.x < q.x + q.T.w && p.x + p.T.w > q.x && p.y < q.y + q.T.h + 5 && p.y + p.T.h + 5 > q.y);
+            if (!hit) break; p.y = hit.y - p.T.h - 6;
+          }
+          p.y = Math.max(2, p.y);
+          p.T.d.style.transform = `translate(${p.x}px,${p.y}px)`;
+          p.T.d.style.zIndex = Math.round(p.y);      // stems pass behind lower labels
+          p.T.d.style.setProperty('--sx', Math.max(4, Math.min(p.T.w - 6, p.ax - p.x)) + 'px');
+          p.T.d.style.setProperty('--sh', Math.max(0, p.ay - p.y - p.T.h) + 'px');
+        });
       }
+      for (const { d } of stage.tags) d.style.opacity = show ? 1 : 0;
     }
-    if (REDUCE && !dragging && Math.abs(vy) < 1e-4 && Math.abs(stage.exTarget - stage.ex) < .001) { stage.running = false; return; }
+    if (REDUCE && !stage.hold && !dragging && Math.abs(vy) < 1e-4 && Math.abs(stage.exTarget - stage.ex) < .001) { stage.running = false; return; }
     requestAnimationFrame(frame);
   }
   function kick() { if (stage.visible && !stage.running) { stage.running = true; clock.getDelta(); requestAnimationFrame(frame); } }
   stage.kick = kick;
-  if (bg !== null) themed.stages.push(stage);
+  themed.stages.push(stage);
   new IntersectionObserver(es => es.forEach(en => {
     stage.visible = en.isIntersecting && el.offsetParent !== null;
     if (stage.visible) kick(); else stage.running = false;
   }), { threshold: .05 }).observe(el);
-  addEventListener('resize', () => { size(); if (el.offsetParent !== null) { stage.visible = true; kick(); } });
   if (REDUCE) addEventListener('scroll', () => kick(), { passive: true });
   return stage;
 }
@@ -204,7 +245,7 @@ function balancer(el) {
   const s = makeStage(el, { bg: C.paper3, fov: 28, cam: [4.5, 2.5, 6.0], target: [0, 1.0, .35] });
   if (!s) return;
   s.scene.add(gridFloor(10, 20)); s.floor(10);
-  const T = (p, m, txt) => { p.add(m); s.tag(m, txt); return m; };
+  const T = (p, m, txt, side) => { p.add(m); s.tag(m, txt, [0, .06, 0], side); return m; };
   const R = .42;                                   // wheel radius
   const robot = new THREE.Group(); s.scene.add(robot);
   const tilt = new THREE.Group(); tilt.position.y = R; robot.add(tilt);   // pivots on the axle
@@ -215,13 +256,13 @@ function balancer(el) {
   body.add(at(box(.86, .9, .62, C.orange), 0, .5, 0));
   for (let i = -1; i <= 1; i++) body.add(at(box(.05, .55, .02, C.rust, { edges: false }), i * .16, .5, .315));
   body.add(at(box(1.04, .07, .74, C.orange), 0, .99, 0));                // top deck
-  T(body, at(box(.9, .04, .6, C.green), 0, 1.05, 0), 'Custom PCB');
-  T(body, at(box(.34, .05, .16, C.ink), -.12, 1.095, .1), 'ESP32');
-  T(body, at(box(.14, .05, .14, C.red), .22, 1.095, .12), 'Motor driver');
-  T(body, at(box(.14, .04, .14, C.blue), .22, 1.09, -.12), 'IMU');
-  T(body, at(box(.2, .1, .14, C.blue), -.25, 1.12, -.16), 'Buck converter');
+  T(body, at(box(.9, .04, .6, C.green), 0, 1.05, 0), 'Custom PCB', -1);
+  T(body, at(box(.34, .05, .16, C.ink), -.12, 1.095, .1), 'ESP32', -1);
+  T(body, at(box(.14, .05, .14, C.red), .22, 1.095, .12), 'Motor driver', 1);
+  T(body, at(box(.14, .04, .14, C.blue), .22, 1.09, -.12), 'IMU', 1);
+  T(body, at(box(.2, .1, .14, C.blue), -.25, 1.12, -.16), 'Buck converter', -1);
   for (const [x, z] of [[-.4, .26], [.4, .26], [-.4, -.26], [.4, -.26]]) body.add(at(cyl(.025, .025, .3, C.brass, 8, { edges: false }), x, 1.2, z));
-  T(body, at(box(.5, .26, .3, C.white), 0, .62, -.47), 'Li-ion pack');
+  T(body, at(box(.5, .26, .3, C.white), 0, .62, -.47), 'Li-ion pack', 1);
 
   // wheels on the axle (x axis)
   const wheels = [];
@@ -248,27 +289,113 @@ function balancer(el) {
   }
   s.tag(claw, 'Servo gripper', [0, .15, .2]);
   // a little cup to grab
-  const cup = at(cyl(.12, .12, .3, C.paper3, 20), 0, .15, 1.15); robot.add(cup);
+  const cup = at(cyl(.12, .12, .3, C.paper3, 20), -.55, .15, 1.05); s.scene.add(cup);
 
   robot.add(shadowDisk(1.5));
   robot.rotation.y = -.5;
-  s.explodable([body], .55);
+  s.explodable([body], .55); s.exZoom = 1.5; s.exLift = .8;
   wheels.forEach((w, i) => s.explodeParts.push({ o: w, base: w.position.clone(), dir: new THREE.Vector3(i ? 1 : -1, 0, 0), dist: .45 }));
 
-  // inverted-pendulum-ish balance: a damped spring on pitch, nudged by taps
+  // drop-off pad for the driving game
+  const pad = at(cyl(.34, .34, .02, C.mustard, 28), 1.5, .012, -1.2); pad.visible = false; s.scene.add(pad);
+
+  // ---- drive mode: arrow keys / WASD / on-screen pad, plus a gripper that really carries the cup ----
+  const key = { f: 0, b: 0, l: 0, r: 0 };
+  const LOW = .62, HIGH = .12;
+  let driving = false, vel = 0, carry = false, dropping = false, snap = 0, armA = .08, grip = 0, won = 0;
+  const btn = document.createElement('button'); btn.type = 'button'; btn.textContent = 'Drive it'; btn.setAttribute('aria-pressed', 'false');
+  s.bar().prepend(btn);
+  const ui = document.createElement('div'); ui.className = 'drive'; ui.hidden = true;
+  ui.innerHTML = '<div class="dpad"><button type="button" data-k="f" aria-label="Forward">▲</button><button type="button" data-k="l" aria-label="Turn left">◀</button><button type="button" data-k="b" aria-label="Backward">▼</button><button type="button" data-k="r" aria-label="Turn right">▶</button></div><button type="button" class="grip">Grip</button>';
+  const msg = document.createElement('p'); msg.className = 'drive-msg'; msg.hidden = true; msg.setAttribute('role', 'status');
+  el.append(ui, msg);
+  const say = t => { msg.textContent = t; };
+  const START = 'Grab the cup, drop it on the yellow pad. ' + (matchMedia('(hover: none)').matches ? 'Use the buttons.' : 'Arrow keys + space.');
+  const resetCup = () => { s.scene.add(cup); cup.position.set(-.55 + Math.random() * .4, .15, 1.05); cup.rotation.set(0, 0, 0); carry = dropping = false; };
+  function setDrive(on) {
+    driving = s.hold = on; pad.visible = on; ui.hidden = msg.hidden = !on;
+    s.bar().classList.toggle('driving', on);
+    btn.textContent = on ? 'Stop' : 'Drive it'; btn.setAttribute('aria-pressed', on);
+    key.f = key.b = key.l = key.r = 0; vel = 0;
+    if (on) { s.assemble && s.assemble(); say(START); }
+    else { robot.position.set(0, 0, 0); robot.rotation.y = -.5; resetCup(); }
+    s.kick();
+  }
+  btn.addEventListener('click', () => setDrive(!driving));
+  ui.querySelectorAll('[data-k]').forEach(b => {
+    const k = b.dataset.k, up = () => { key[k] = 0; };
+    b.addEventListener('pointerdown', e => { e.preventDefault(); b.setPointerCapture(e.pointerId); key[k] = 1; });
+    b.addEventListener('pointerup', up); b.addEventListener('pointercancel', up); b.addEventListener('contextmenu', e => e.preventDefault());
+  });
+  const tip = new THREE.Vector3();
+  const tipPos = () => { claw.updateWorldMatrix(true, false); return claw.localToWorld(tip.set(0, 0, .27)); };
+  function gripAction() {
+    if (dropping) return;
+    if (carry) { dropping = true; return; }
+    const p = tipPos();
+    if (Math.hypot(p.x - cup.position.x, p.z - cup.position.z) < .36) { claw.attach(cup); cup.position.set(0, -.02, .27); carry = true; say('Got it. Now to the yellow pad.'); }
+    else { snap = .35; say('Too far. Line the gripper up with the cup.'); }
+  }
+  ui.querySelector('.grip').addEventListener('click', gripAction);
+  const KEYS = { ArrowUp: 'f', KeyW: 'f', ArrowDown: 'b', KeyS: 'b', ArrowLeft: 'l', KeyA: 'l', ArrowRight: 'r', KeyD: 'r' };
+  const typing = e => /INPUT|TEXTAREA/.test(e.target.tagName);
+  addEventListener('keydown', e => {
+    if (!driving || !s.visible || typing(e) || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (KEYS[e.code]) { key[KEYS[e.code]] = 1; e.preventDefault(); }
+    else if (e.code === 'Space') { e.preventDefault(); if (!e.repeat) gripAction(); }
+    else if (e.code === 'Escape') setDrive(false);
+  });
+  addEventListener('keyup', e => {
+    if (!driving) return;
+    if (KEYS[e.code]) key[KEYS[e.code]] = 0;
+    else if (e.code === 'Space' && !typing(e)) e.preventDefault();   // no click on a focused button
+  });
+  addEventListener('blur', () => { key.f = key.b = key.l = key.r = 0; });
+
+  // inverted-pendulum-ish balance: a damped spring on pitch, nudged by taps and by accelerating
   let th = .1, w = 0, roll = 0;
   s.onTap = () => { w += (Math.random() < .5 ? -1 : 1) * 2.6; };
-  s.update = (t, dt) => {
+  s.update = (t, dtA, dtRaw) => {
+    const dt = driving ? dtRaw : dtA;               // driving works with reduced motion too: the visitor asked for it
     if (!dt) { tilt.rotation.x = .04; return; }
-    const acc = -38 * th - 5.2 * w + Math.sin(t * 1.7) * .9;   // controller + small disturbance
+    let push = 0;
+    if (driving) {
+      const want = (key.f - key.b) * 1.5, dv = (want - vel) * Math.min(1, dt * 4);
+      vel += dv; push = dv / dt * 1.3;
+      robot.rotation.y += (key.l - key.r) * 2.1 * dt;
+      robot.position.x = Math.max(-2.1, Math.min(2.1, robot.position.x + Math.sin(robot.rotation.y) * vel * dt));
+      robot.position.z = Math.max(-2.1, Math.min(2.1, robot.position.z + Math.cos(robot.rotation.y) * vel * dt));
+      if (!carry) {                                 // the body nudges the cup out of the way
+        const dx = cup.position.x - robot.position.x, dz = cup.position.z - robot.position.z, d = Math.hypot(dx, dz) || 1;
+        if (d < .66) { cup.position.x += dx / d * (.66 - d); cup.position.z += dz / d * (.66 - d); }
+        cup.position.x = Math.max(-2.2, Math.min(2.2, cup.position.x)); cup.position.z = Math.max(-2.2, Math.min(2.2, cup.position.z));
+      }
+    }
+    const acc = -38 * th - 5.2 * w + (REDUCE ? 0 : Math.sin(t * 1.7) * .9) + push;
     w += acc * dt; th += w * dt; th = Math.max(-.6, Math.min(.6, th));
     tilt.rotation.x = th;
-    roll += -w * dt * 2.4;                                         // wheels chase the lean
+    roll += (driving ? vel / R : -w * 2.4) * dt;
     wheels.forEach(wl => wl.rotation.x = roll);
-    tilt.position.z = -roll * R * .25;
-    const open = (Math.sin(t * 1.1) + 1) / 2;                      // claw opens & closes
-    fingers.forEach(([f, side]) => f.rotation.y = side * (.05 + open * .35));
-    shoulder.rotation.x = .08 + Math.sin(t * .55) * .12;
+    tilt.position.z = driving ? 0 : -roll * R * .25;
+    if (driving) {
+      snap = Math.max(0, snap - dt);
+      const near = Math.hypot(robot.position.x - cup.position.x, robot.position.z - cup.position.z) < 1.7;
+      const wantA = carry && !dropping ? HIGH : (near || dropping ? LOW : .2);
+      armA += (wantA - armA) * Math.min(1, dt * 6);
+      shoulder.rotation.x = armA - th;              // the arm servo cancels the lean
+      grip += ((carry || snap ? .02 : .38) - grip) * Math.min(1, dt * 12);
+      fingers.forEach(([f, side]) => f.rotation.y = side * grip);
+      if (dropping && armA > LOW - .05) {
+        s.scene.attach(cup); cup.position.y = .15; cup.rotation.set(0, 0, 0); carry = dropping = false;
+        if (Math.hypot(cup.position.x - pad.position.x, cup.position.z - pad.position.z) < .4) { say('Delivered! Nice driving.'); won = 2.2; w += 2; }
+        else say('Dropped. Try to land it on the yellow pad.');
+      }
+      if (won > 0 && (won -= dt) <= 0) { resetCup(); say(START); }
+    } else {
+      const open = (Math.sin(t * 1.1) + 1) / 2;
+      fingers.forEach(([f, side]) => f.rotation.y = side * (.05 + open * .35));
+      shoulder.rotation.x = .08 + Math.sin(t * .55) * .12;
+    }
   };
   s.kick();
 }
@@ -702,7 +829,7 @@ function introBurst() {
         p.o.rotation.x += p.spin.x * dt; p.o.rotation.y += p.spin.y * dt; p.o.rotation.z += p.spin.z * dt;
         if (p.o.userData.props) p.o.userData.props.forEach((q, j) => q.rotation.y += dt * 40 * (j % 2 ? 1 : -1));
       }
-      if (t > 2.2) { renderer.dispose(); cv.remove(); return; }
+      if (t > 2.2) { renderer.dispose(); renderer.forceContextLoss(); removeEventListener('resize', size); cv.remove(); return; }
     }
     renderer.render(scene, camera);
     requestAnimationFrame(frame);
@@ -712,7 +839,7 @@ function introBurst() {
 }
 
 // ---------- boot: build each scene when it gets near the screen ----------
-if (!REDUCE) introBurst();
+if (!REDUCE && document.getElementById('intro')) introBurst();
 const builders = { orbit, balancer, scara, ddmr, mogi, drones, wae, wro };
 const io = new IntersectionObserver(es => es.forEach(e => {
   if (!e.isIntersecting) return;
