@@ -80,11 +80,11 @@ const GL = (() => {
 })();
 
 // ---------- scene runner ----------
-function makeStage(el, { bg = null, fov = 30, cam = [5, 4, 6], target = [0, 1, 0], yawDrag = true, pitch = [-0.15, 0.35], shadow = true } = {}) {
+function makeStage(el, { bg = null, fov = 30, cam = [5, 4, 6], target = [0, 1, 0], yawDrag = true, maxDpr = 0, pitch = [-0.15, 0.35], shadow = true } = {}) {
   if (!GL) { el.classList.add('no-gl'); el.textContent = 'This 3D model needs WebGL.'; return null; }
   const cv = document.createElement('canvas'); cv.style.cssText = 'width:100%;height:100%;display:block';
   el.appendChild(cv);
-  const ctx = cv.getContext('2d'), DPR = Math.min(devicePixelRatio || 1, SMALL ? 1.5 : 1.75);
+  const ctx = cv.getContext('2d'), DPR = Math.min(devicePixelRatio || 1, maxDpr || (SMALL ? 1.5 : 1.75));
 
   const scene = new THREE.Scene();
   scene.add(new THREE.HemisphereLight(0xFFF6E6, 0x8C7F6A, 1.15));
@@ -414,14 +414,15 @@ function scara(el) {
   j1.add(at(cyl(.3, .3, .22, C.orange, 20), 0, 0, 0));
   j1.add(at(box(.34, .16, L1, C.orange), 0, 0, L1 / 2));
   const j2 = new THREE.Group(); j2.position.set(0, -.05, L1); j1.add(j2);
-  j2.add(at(cyl(.26, .26, .26, C.steel, 18), 0, 0, 0));
+  j2.add(at(cyl(.26, .26, .34, C.steel, 18), 0, .04, 0));
   j2.add(at(box(.3, .14, L2, C.orange), 0, -.16, L2 / 2));
   const zAxis = new THREE.Group(); zAxis.position.set(0, 0, L2); j2.add(zAxis);
   zAxis.add(at(cyl(.12, .12, .34, C.ink, 14), 0, -.1, 0));
   const quill = new THREE.Group(); zAxis.add(quill);
-  quill.add(at(cyl(.05, .05, 1.0, C.steel, 10), 0, -.45, 0));
-  quill.add(at(box(.22, .08, .22, C.ink), 0, -.95, 0));
-  const fA = at(box(.04, .2, .1, C.ink), -.08, -1.08, 0), fB = at(box(.04, .2, .1, C.ink), .08, -1.08, 0);
+  quill.add(at(cyl(.05, .05, 1.5, C.steel, 10), 0, -.15, 0));          // long enough to stay in its housing at full reach
+  quill.add(at(cyl(.075, .075, .05, C.ink, 12), 0, .6, 0));             // end stop on top
+  quill.add(at(box(.44, .08, .2, C.ink), 0, -.89, 0));
+  const fA = at(box(.04, .24, .1, C.ink), -.18, -1.03, 0), fB = at(box(.04, .24, .1, C.ink), .18, -1.03, 0);
   quill.add(fA, fB);
   const part = at(box(.22, .22, .22, C.mustard), 0, .23, 0); s.scene.add(part);
   s.tag(baseG.children[0], 'Base + drivers', [0, .2, .3]); s.tag(baseG.children[1], 'Column', [.25, .2, 0]); s.tag(j1, 'Joint 1 (revolute)', [0, .25, 0]); s.tag(j2, 'Joint 2 (revolute)', [0, .25, 0]); s.tag(quill, 'Z-axis + gripper', [0, -1.15, 0]);
@@ -445,7 +446,7 @@ function scara(el) {
              [B, A, 0, 0, 1, 1, 1.6], [A, A, 0, 1, 1, 1, .7], [A, A, 1, 1, 0, 0, .4], [A, A, 1, 0, 0, 0, .6], [A, H, 0, 0, 0, 0, 1.4]];
   const total = P.reduce((a, p) => a + p[6], 0);
   const rest = new THREE.Vector3(A.x, .23, A.z);
-  part.position.copy(rest);
+  part.position.copy(rest); { const [a, b] = ik(A); part.rotation.y = a + b; }
   const ee = new THREE.Vector3();
   s.update = (t) => {
     let u = t % total, i = 0; while (u > P[i][6] && i < P.length - 1) { u -= P[i][6]; i++; }
@@ -454,7 +455,7 @@ function scara(el) {
     j1.rotation.y = q1; j2.rotation.y = q2;
     quill.position.y = -(z0 + (z1 - z0) * k) * .42;
     const g = grip ? (z0 === 1 && z1 === 1 ? k : 1) : (z0 === 1 && z1 === 1 ? 1 - k : 0);
-    fA.position.x = -.08 + g * .03; fB.position.x = .08 - g * .03;
+    fA.position.x = -.18 + g * .045; fB.position.x = .18 - g * .045;     // close onto the sides of the block
     if (carry) {
       quill.updateWorldMatrix(true, false); ee.set(0, -1.05, 0); quill.localToWorld(ee);
       part.position.copy(ee); part.rotation.y = q1 + q2;
@@ -666,17 +667,14 @@ const bolt = () => { const g = new THREE.Group(); g.add(at(cyl(.16, .16, .1, C.s
 
 // ============ HERO: PORTRAIT WITH ORBITING OBJECTS ============
 function orbit(el) {
-  const s = makeStage(el, { bg: null, fov: 34, cam: [0, 1.15, 12.3], target: [0, 0, 0], pitch: [-.25, .3], shadow: false });
+  const s = makeStage(el, { bg: null, fov: 34, cam: [0, 1.15, 12.3], target: [0, 0, 0], pitch: [-.25, .3], shadow: false, maxDpr: 2 });
   if (!s) return;
   // portrait disc, always facing the camera
   const face = new THREE.Group(); s.scene.add(face);
-  const tex = new THREE.TextureLoader().load('assets/img/foto.webp', () => s.kick());
-  tex.colorSpace = THREE.SRGBColorSpace;
-  face.add(new THREE.Mesh(new THREE.CircleGeometry(1.45, 64), new THREE.MeshBasicMaterial({ color: C.paper3 })));
-  const photo = new THREE.Mesh(new THREE.CircleGeometry(1.42, 64), new THREE.MeshBasicMaterial({ map: tex }));
-  photo.position.z = .005; face.add(photo);
-  const ring = (r1, r2, c, z) => { const m = new THREE.Mesh(new THREE.RingGeometry(r1, r2, 72), new THREE.MeshBasicMaterial({ color: c })); m.position.z = z; face.add(m); };
-  ring(1.42, 1.5, C.ink, .01); ring(1.5, 1.6, C.orange, .01); ring(1.6, 1.64, C.ink, .01);
+  // the portrait itself is an ordinary image under this canvas (always sharp); this invisible disc
+  // only hides the objects that pass behind it
+  const mask = new THREE.Mesh(new THREE.CircleGeometry(1.64, 72), new THREE.MeshBasicMaterial({ colorWrite: false }));
+  mask.renderOrder = -1; face.add(mask);
 
   // tilted orbit system
   const sys = new THREE.Group(); sys.rotation.set(.38, 0, -.16); s.scene.add(sys);
@@ -722,9 +720,9 @@ function mogi(el) {
   const s = makeStage(el, { bg: C.paper3, fov: 32, cam: [7.2, 6.8, 7.8], target: [0, 0, 0] });
   if (!s) return;
   s.scene.add(gridFloor(10, 20)); s.floor(12);
-  const walls = [[0, -3, 6.4, .14], [0, 3, 6.4, .14], [-3.2, 0, .14, 6], [3.2, 0, .14, 6], [-1, -.9, 2.2, .14], [1.3, 1.2, .14, 1.8]];
+  const walls = [[0, -3, 6.4, .14], [0, 3, 6.4, .14], [-3.2, 0, .14, 6], [3.2, 0, .14, 6], [-.25, -.5, 1.6, .14], [.55, .3, .14, 1.4]];
   walls.forEach(([x, z, w, d]) => s.scene.add(at(box(w, .6, d, 0xD69A92), x, .3, z)));
-  const ball = new THREE.Mesh(new THREE.SphereGeometry(.28, 24, 16), mat(C.red)); ball.position.set(2, .28, -1.9); s.scene.add(ball);
+  const ball = new THREE.Mesh(new THREE.SphereGeometry(.28, 24, 16), mat(C.red)); ball.position.set(2.45, .28, -2.25); s.scene.add(ball);
   const tag = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(.75, .75, .75)), new THREE.LineBasicMaterial({ color: C.orange }));
   tag.position.copy(ball.position); s.scene.add(tag);
   const bot = new THREE.Group(); s.scene.add(bot);
@@ -737,16 +735,28 @@ function mogi(el) {
   lidar.add(cyl(.12, .12, .14, C.ink, 18));
   lidar.add(at(cyl(.1, .1, .04, C.mustard, 18, { edges: false }), 0, .09, 0));
   // scanning fan
-  const fan = new THREE.Mesh(new THREE.CircleGeometry(2.6, 24, 0, .9), new THREE.MeshBasicMaterial({ color: C.orange, transparent: true, opacity: .22, side: THREE.DoubleSide, depthWrite: false }));
+  const RAYS = 26, REACH = 2.6, fanGeo = new THREE.BufferGeometry(), fp = new Float32Array((RAYS + 2) * 3), idx = [];
+  for (let i = 1; i <= RAYS; i++) idx.push(0, i, i + 1);
+  fanGeo.setAttribute('position', new THREE.BufferAttribute(fp, 3)); fanGeo.setIndex(idx);
+  const fan = new THREE.Mesh(fanGeo, new THREE.MeshBasicMaterial({ color: C.orange, transparent: true, opacity: .26, side: THREE.DoubleSide, depthWrite: false }));
+  fan.frustumCulled = false; s.scene.add(fan);
+  // distance from (x, z) along a direction to the nearest wall: the scan stops there, like a real LiDAR
+  const reach = (x, z, dx, dz) => walls.reduce((best, [wx, wz, w, d]) => {
+    const ax = (wx - w / 2 - x) / dx, bx = (wx + w / 2 - x) / dx, az = (wz - d / 2 - z) / dz, bz = (wz + d / 2 - z) / dz;
+    const near = Math.max(Math.min(ax, bx), Math.min(az, bz)), far = Math.min(Math.max(ax, bx), Math.max(az, bz));
+    return near > 0 && near <= far ? Math.min(best, near) : best;
+  }, REACH);
   s.tag(lidar, 'LiDAR', [0, .2, 0]); s.tag(bot.children[0], 'Chassis', [.4, 0, 0]);
-  fan.rotation.x = -Math.PI / 2; const fanHold = new THREE.Group(); fanHold.position.y = .48; fanHold.add(fan); bot.add(fanHold);
   bot.add(shadowDisk(.8, .25));
   s.explodable([bot], .4);
   s.update = (t) => {
     const a = t * .45;
-    bot.position.set(Math.cos(a) * 1.7 - .2, 0, Math.sin(a) * 1.4 + .2);
-    bot.rotation.y = -a;                     // tangent heading
-    lidar.rotation.y = t * 6; fanHold.rotation.y = t * 6;
+    bot.position.set(Math.cos(a) * 2.2, 0, Math.sin(a) * 1.95);   // a loop around the inner walls
+    bot.rotation.y = Math.atan2(-2.2 * Math.sin(a), 1.95 * Math.cos(a));
+    lidar.rotation.y = t * 6;
+    const x = bot.position.x, z = bot.position.z; fp.set([x, .48, z]);
+    for (let i = 0; i <= RAYS; i++) { const h = t * 6 + bot.rotation.y + i / RAYS * .9, dx = Math.sin(h) || 1e-6, dz = Math.cos(h) || 1e-6, d = reach(x, z, dx, dz); fp.set([x + dx * d, .48, z + dz * d], i * 3 + 3); }
+    fanGeo.attributes.position.needsUpdate = true;
     const toBall = ball.position.clone().sub(bot.position); const fwd = new THREE.Vector3(Math.sin(bot.rotation.y), 0, Math.cos(bot.rotation.y));
     const seen = toBall.normalize().dot(fwd) > .55;
     tag.visible = seen || (Math.sin(t * 6) > .6);

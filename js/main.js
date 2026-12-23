@@ -70,7 +70,7 @@
   $$('#menu a').forEach(a => a.addEventListener('click', () => { menu.classList.remove('open'); btn.setAttribute('aria-expanded', false); }));
 
   // reveal on scroll
-  const rvTargets = $$('.sec-head, .proj, .facts > div, .tool-grid li, .about > *, .timeline li, .award-list li, .cert, .edu, .contact-in');
+  const rvTargets = $$('.sec-head, .proj, .facts > div, .tool-grid li, .about > *, .timeline li, .award-list li, .cert, .edu, .contact-in, .off .ph');
   if (!reduce && 'IntersectionObserver' in window) {
     rvTargets.forEach(el => el.classList.add('rv'));
     const io = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { const t = e.target; t.classList.add('in'); io.unobserve(t); setTimeout(() => t.classList.remove('rv', 'in'), 800); } }), { rootMargin: '0px 0px -8% 0px' });
@@ -101,7 +101,7 @@
   });
 
   // cycling roles under the name: [lead-in, role]
-  const roles = [["I'm a", 'Mechatronics Engineering student'], ["I'm a", 'Certified WRO coach'], ["I'm a", 'Web3 bug hunter'], ["I'm an", 'embedded & IoT tinkerer'], ["I'm the", 'COO of WAE Tambak'], ["I'm a", 'robotics instructor'], ["I'm a", 'ROS 2 explorer']];
+  const roles = [["I'm a", 'Mechatronics Engineering student'], ["I'm a", 'Certified WRO coach'], ["I'm a", 'Web3 bug hunter'], ["I'm an", 'embedded & IoT tinkerer'], ["I'm the", 'COO of WAE Tambak'], ["I'm a", 'ROS 2 explorer']];
   const rl = $('#roleLine'), rp = $('#rolePre'), rw = $('#roleWord');
   if (rl && !reduce) {
     let i = 0;
@@ -162,6 +162,16 @@
     addEventListener('pointerdown', () => cur.classList.add('down'));
     ['pointerup', 'pointercancel'].forEach(n => addEventListener(n, () => cur.classList.remove('down')));
     root.addEventListener('mouseleave', () => cur.classList.add('gone'));
+  }
+
+  // photos: the picture drifts a little inside its frame while the page scrolls
+  const drift = $$('.ph-in img').map(img => ({ img, box: img.parentElement, on: false }));
+  const place = d => { const r = d.box.getBoundingClientRect(), p = (r.top + r.height / 2 - innerHeight / 2) / (innerHeight + r.height); d.img.style.transform = `translateY(${(p * 11).toFixed(2)}%) scale(1.12)`; };
+  if (!reduce && 'IntersectionObserver' in window) {
+    const dio = new IntersectionObserver(es => es.forEach(e => { const d = drift.find(x => x.box === e.target); d.on = e.isIntersecting; if (d.on) place(d); }), { rootMargin: '15%' });
+    drift.forEach(d => dio.observe(d.box));
+    let q = false;
+    addEventListener('scroll', () => { if (!q) { q = true; requestAnimationFrame(() => { q = false; drift.forEach(d => d.on && place(d)); }); } }, { passive: true });
   }
 
   $('#yr').textContent = new Date().getFullYear();
