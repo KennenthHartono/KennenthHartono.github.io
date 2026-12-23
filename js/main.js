@@ -118,18 +118,18 @@
 
   // where am I: progress line + current section in the menu
   const prog = $('#prog'), links = $$('#menu a'), secs = links.map(a => $(a.getAttribute('href')));
-  let queued = false;
+  let queued = false, tops = [], max = 0;
+  const measure = () => { max = root.scrollHeight - innerHeight; tops = secs.map(s => s ? s.getBoundingClientRect().top + scrollY : 1e9); };
   const onScroll = () => {
     queued = false;
-    const max = root.scrollHeight - innerHeight;
     prog.style.transform = `scaleX(${max > 0 ? Math.min(1, scrollY / max) : 0})`;
     let cur = -1;
-    secs.forEach((s, i) => { if (s && s.getBoundingClientRect().top < innerHeight * .4) cur = i; });
+    tops.forEach((t, i) => { if (t - scrollY < innerHeight * .4) cur = i; });
     if (max - scrollY < 4) cur = secs.length - 1;
     links.forEach((a, i) => { if (i === cur) a.setAttribute('aria-current', 'true'); else a.removeAttribute('aria-current'); });
   };
   addEventListener('scroll', () => { if (!queued) { queued = true; requestAnimationFrame(onScroll); } }, { passive: true });
-  addEventListener('resize', onScroll); onScroll();
+  new ResizeObserver(() => { measure(); onScroll(); }).observe(document.body); addEventListener('resize', () => { measure(); onScroll(); }); measure(); onScroll();
 
   // custom cursor, mouse only: dot = exact point, ring trails behind, tag says what a click does
   const cur = $('#cur');
@@ -165,8 +165,8 @@
   }
 
   // photos: the picture drifts a little inside its frame while the page scrolls
-  const drift = $$('.ph-in img').map(img => ({ img, box: img.parentElement, on: false }));
-  const place = d => { const r = d.box.getBoundingClientRect(), p = (r.top + r.height / 2 - innerHeight / 2) / (innerHeight + r.height); d.img.style.transform = `translateY(${(p * 11).toFixed(2)}%) scale(1.12)`; };
+  const drift = $$('.ph-in img').map(img => ({ img, box: img.parentElement, off: !!img.closest('.off'), on: false }));
+  const place = d => { if (d.off && document.documentElement.classList.contains('sj')) return; const r = d.box.getBoundingClientRect(), p = (r.top + r.height / 2 - innerHeight / 2) / (innerHeight + r.height); d.img.style.transform = `translateY(${(p * 11).toFixed(2)}%) scale(1.12)`; };
   if (!reduce && 'IntersectionObserver' in window) {
     const dio = new IntersectionObserver(es => es.forEach(e => { const d = drift.find(x => x.box === e.target); d.on = e.isIntersecting; if (d.on) place(d); }), { rootMargin: '15%' });
     drift.forEach(d => dio.observe(d.box));

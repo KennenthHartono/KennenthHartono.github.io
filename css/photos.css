@@ -49,3 +49,5 @@
 .face i:nth-child(1){inset:1.22%;background:#E2622B}
 .face i:nth-child(2){inset:4.27%;background:#1E1A16}
 .face img{left:6.71%;top:6.71%;width:86.58%;height:86.58%;object-fit:cover}
+.cv-two{display:inline}
+body .contact .cv-two{font:inherit;color:inherit;letter-spacing:normal;text-transform:none}

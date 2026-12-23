@@ -21,6 +21,7 @@
 <link rel="preload" href="assets/fonts/space-grotesk.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="css/style.css">
 <link rel="stylesheet" href="css/photos.css">
+<link rel="stylesheet" href="css/journey.css">
 <script>try{var t=localStorage.getItem("theme");document.documentElement.dataset.theme=t==="dark"?"dark":"light"}catch(e){}</script>
 <noscript><style>.intro{display:none}</style></noscript>
 <script type="importmap">{"imports":{"three":"./js/three.module.min.js"}}</script>
@@ -61,6 +62,7 @@
 <main id="top">
 
 <!-- ============ HERO ============ -->
+<div class="hero-pin" id="heroPin">
 <section class="hero">
   <div class="hero-text">
     <p class="eyebrow">Hi, I'm</p>
@@ -81,149 +83,110 @@
     <p class="drag-hint mono" aria-hidden="true">↻ drag · tap to spin</p>
   </div>
 </section>
+  <span class="about-anchor" id="about"></span>
+</div>
+<section class="portal" id="portal" aria-label="About">
+  <i class="p-back"></i>
+  <div class="p-photo"><img src="assets/img/foto-xl.webp" alt="Kennenth Hartono, arms crossed, in a white shirt and suspenders"></div>
+  <i class="p-shade"></i>
+  <i class="p-ring" aria-hidden="true"></i>
+  <div class="p-text"><p class="eyebrow">01 — About</p><h2 class="split">Hi, I'm Ken.</h2><p class="p-lead">I'm a Mechatronics Engineering student at the Electronic Engineering Polytechnic Institute of Surabaya (EEPIS / PENS). I'm happiest when a robot I programmed finally moves the way it should, and I'm usually the one who also picks up the multimeter when it doesn't.</p></div>
+</section>
 
-<!-- ============ ABOUT ============ -->
-<section class="about" id="about">
-  <figure class="ph about-ph"><div class="ph-in"><img src="assets/img/scholar.webp" alt="Portrait of Kennenth in a white Djarum Beasiswa Plus shirt in front of a dark red curtain" width="1100" height="1375" loading="lazy" decoding="async"></div><figcaption class="mono">Djarum Beasiswa Plus scholar, 2026/2027</figcaption></figure>
-  <div class="about-text">
-    <p class="eyebrow">01 — About</p>
-    <h2>Hi, I'm Ken.</h2>
-    <p>I'm a Mechatronics Engineering student at the Electronic Engineering Polytechnic Institute of Surabaya (EEPIS / PENS). I'm happiest when a robot I programmed finally moves the way it should, and I'm usually the one who also picks up the multimeter when it doesn't.</p>
-    <p>My interests sit where industrial automation, robotics and embedded systems meet, with a soft spot for the security of the software that runs them. Outside class I coach robotics teams, led the Mechatronics student association in 2026, and run operations for WAE Tambak.</p>
+
+
+<!-- ============ WORK: scroll journey ============ -->
+<section class="journey" id="work" aria-label="Selected work">
+  <div class="j-stage">
+    <canvas class="j-gl" role="img" aria-label="3D models of the projects. Their parts fly apart and rebuild into the next machine as you scroll."></canvas>
+    <div class="j-tags" aria-hidden="true"></div>
+    <h2 class="sr">Things I've built</h2>
+    <article class="j-ch left" data-k="0">
+      <p class="tag mono">01 · Robotics Project course</p>
+      <h3 class="split">Self-balancing robot with gripper</h3>
+      <p>A two-wheeled robot that keeps itself upright while gripping and carrying objects, driven with a PS4 controller.<span class="more"> Tested, tuned, then put up against other teams at the end of the course.</span></p>
+      <dl class="role"><dt>My role</dt><dd>Programmer and hardware troubleshooter: the ESP32 control code, plus tracking down wiring and sensor issues during testing.</dd></dl>
+      <ul class="chips"><li>ESP32</li><li>Balance control</li><li>PS4 controller</li><li>CAD: Autodesk Inventor (team)</li></ul>
+    </article>
+    <article class="j-ch right" data-k="1">
+      <p class="tag mono">02 · Manufacturing Workshop 2</p>
+      <h3 class="split">SCARA robot arm</h3>
+      <p>A course project where our team built a SCARA arm from scratch: mechanical design, assembly, and finally an arm that moves on command from a laptop.</p>
+      <dl class="role"><dt>My role</dt><dd>Programmer. I wrote and tuned the motion program until the arm moved the way it was designed to.</dd></dl>
+      <ul class="chips"><li>Robot arm</li><li>Motion programming</li><li>Team build</li></ul>
+    </article>
+    <article class="j-ch left" data-k="2">
+      <p class="tag mono">03 · Robotics Lab 2</p>
+      <h3 class="split">Maze-solving DDMR</h3>
+      <p>A campus differential-drive robot programmed to escape a maze on its own.<span class="more"> The arena was drawn at random from three layouts, so the robot had to navigate without knowing the map in advance.</span></p>
+      <dl class="role"><dt>My role</dt><dd>Programmer: navigation and obstacle-avoidance logic from the ultrasonic sensors. Backed by a Simulink study of DDMR position control across five scenarios.</dd></dl>
+      <ul class="chips"><li>Arduino C/C++</li><li>Ultrasonic sensing</li><li>Autonomous navigation</li><li>MATLAB Simulink</li></ul>
+    </article>
+    <article class="j-ch right" data-k="3">
+      <p class="tag mono">04 · ROS 2 simulation</p>
+      <h3 class="split">Mogi robot in ROS&nbsp;2 &amp; Gazebo</h3>
+      <p>A wheeled robot simulated in Gazebo, with its sensors streamed into RViz: LiDAR point cloud, camera feed and a red-ball detector.<span class="more"> Driven by teleop to check that every reading made sense.</span></p>
+      <dl class="role"><dt>What I did</dt><dd>Ran the simulation, monitored the sensor topics in RViz and tested object detection while the robot moved.</dd></dl>
+      <ul class="chips"><li>ROS 2</li><li>Gazebo</li><li>RViz</li><li>LiDAR &amp; camera</li></ul>
+    </article>
+    <article class="j-ch left" data-k="4">
+      <p class="tag mono">05 · Embedded Systems Workshop</p>
+      <h3 class="split">Three drones, one payload</h3>
+      <p>Studying and running an open-source ROS&nbsp;2 Humble project: three drones lift a box on cables, dodge obstacles using a LiDAR map and 3D A* planning, then lower it onto the goal.</p>
+      <div class="stat-row"><p class="big">±0.01 m</p><p>placement error at goal (9, 9); mission finished in state <span class="mono">DONE</span>.</p></div>
+      <dl class="role"><dt>My role · team of 3</dt><dd>Built the packages, ran the simulation, and took apart its nodes, topics and mission state machine.</dd></dl>
+      <ul class="chips"><li>ROS 2 Humble</li><li>Python</li><li>RViz2</li><li>Path planning</li></ul>
+    </article>
+    <article class="j-ch right" data-k="5">
+      <p class="tag mono">06 · Tech startup</p>
+      <h3 class="split">WAE Tambak</h3>
+      <p>A water-quality monitor for shrimp ponds that powers itself.<span class="more"> Solar panels plus a hydrokinetic turbine harvesting the pond's own wasted flow. The AIoT dashboard stays up 24/7 with no grid or genset, tracks DO, pH, temperature and turbidity, and predicts dissolved oxygen 60–180 minutes ahead so farmers can act before a crash.</span></p>
+      <dl class="role"><dt>My role</dt><dd>Chief Operating Officer, and programmer on both the hardware and the software side.</dd></dl>
+      <ul class="chips"><li class="hot">Top 30 · Pertamuda Seed &amp; Scale 2026</li><li>AIoT</li><li>Hybrid solar + hydro</li><li>Shown at PENSASI 2026</li></ul>
+      <p class="links"><a class="link-arrow" href="https://kennenthhartono.github.io/dashboardwaetambak/" target="_blank" rel="noopener">Live monitoring dashboard</a> <a class="link-arrow" href="https://kennenthhartono.github.io/waetambakweb/" target="_blank" rel="noopener">Shrimp marketplace site</a></p>
+    </article>
+    <article class="j-ch left" data-k="6">
+      <p class="tag mono">07 · Coaching</p>
+      <h3 class="split">Coaching World Robot Olympiad teams</h3>
+      <p>Robotics instructor at Fun Robo Robotics School Jogja since 2024, teaching robot programming, mechanical design and competition strategy with LEGO robotics.<span class="more"> Certified WRO coach in 2026.</span></p>
+      <ol class="podium">
+        <li><span class="mono">2024</span>2nd place, Elementary</li>
+        <li><span class="mono">2025</span>3rd place in Senior categories &amp; 4th place in Elementary categories</li>
+        <li><span class="mono">2026</span>3rd place, RoboMission Senior LEGO</li>
+      </ol>
+    </article>
+    <ol class="j-nav"><li><button type="button" data-go="0" aria-label="Go to project 1: Self-balancing robot with gripper"><i></i><b>Balance</b></button></li><li><button type="button" data-go="1" aria-label="Go to project 2: SCARA robot arm"><i></i><b>Reach</b></button></li><li><button type="button" data-go="2" aria-label="Go to project 3: Maze-solving DDMR"><i></i><b>Escape</b></button></li><li><button type="button" data-go="3" aria-label="Go to project 4: Mogi robot in ROS&nbsp;2 &amp; Gazebo"><i></i><b>Sense</b></button></li><li><button type="button" data-go="4" aria-label="Go to project 5: Three drones, one payload"><i></i><b>Lift</b></button></li><li><button type="button" data-go="5" aria-label="Go to project 6: WAE Tambak"><i></i><b>Float</b></button></li><li><button type="button" data-go="6" aria-label="Go to project 7: Coaching World Robot Olympiad teams"><i></i><b>Teach</b></button></li></ol>
+    <a class="j-skip mono" href="#more">Skip the tour ↓</a>
   </div>
-  <div class="skills">
+</section>
+
+<section class="more-about" id="more">
+  <article class="proj" id="p-drive">
+    <div class="proj-text">
+      <p class="tag mono">Your turn</p>
+      <h3>Take the balancing robot for a drive</h3>
+      <p>Hit “Drive it”, grab the cup with the gripper and drop it on the yellow pad. Arrow keys and space on a computer, buttons on a phone.</p>
+    </div>
+    <div class="viewer"><div class="frame"><div class="scene" data-scene="balancer" role="img" aria-label="3D model of a two-wheeled self-balancing robot with a front gripper; tap it to push it"></div></div></div>
+  </article>
+  <div class="about">
+    <figure class="ph about-ph"><div class="ph-in"><img src="assets/img/scholar.webp" alt="Portrait of Kennenth in a white Djarum Beasiswa Plus shirt in front of a dark red curtain" width="1100" height="1375" loading="lazy" decoding="async"></div><figcaption class="mono">Djarum Beasiswa Plus scholar, 2026/2027</figcaption></figure>
+    <div class="about-text"><p class="eyebrow">What I work with</p><h2>Hardware, code, people.</h2><p>My interests sit where industrial automation, robotics and embedded systems meet, with a soft spot for the security of the software that runs them. Outside class I coach robotics teams, led the Mechatronics student association in 2026, and run operations for WAE Tambak.</p></div>
+    <div class="skills">
     <div><h4 class="mono">Robotics &amp; control</h4><p>ESP32 &amp; Arduino (C/C++), ROS 2, Gazebo, RViz, MATLAB Simulink, LEGO robotics</p></div>
     <div><h4 class="mono">Automation &amp; hardware</h4><p>PLC, wiring &amp; system integration, sensors &amp; actuators, PCB design (KiCad), troubleshooting</p></div>
     <div><h4 class="mono">IoT &amp; networks</h4><p>IoT device engineering, computer networking &amp; administration, solar / hybrid power</p></div>
     <div><h4 class="mono">Software &amp; security</h4><p>Python, JavaScript, Web Crypto, Solidity basics, smart-contract security</p></div>
     <div><h4 class="mono">People</h4><p>Leading teams, coaching &amp; teaching, public speaking, cross-campus coordination</p></div>
   </div>
-</section>
 
-<section class="facts" aria-label="Highlights">
+  </div>
+  <section class="facts" aria-label="Highlights">
   <div><p class="big">7</p><p>engineering projects, from real robots to ROS&nbsp;2 sims</p></div>
   <div><p class="big">3</p><p>WRO Indonesia seasons as coach, every one on the podium</p></div>
   <div><p class="big">Top 30</p><p>Pertamuda Seed &amp; Scale 2026 with WAE Tambak</p></div>
   <div><p class="big">2026/27</p><p>Djarum Beasiswa Plus scholar</p></div>
 </section>
-
-<!-- ============ WORK ============ -->
-<section class="work" id="work">
-  <header class="sec-head">
-    <p class="eyebrow">02 — Selected work</p>
-    <h2>Things I've built</h2>
-    <p class="sec-lead">Each 3D model is a simplified sketch of the real machine. Drag to turn it around, pull it apart, and take the balancing robot for a drive.</p>
-  </header>
-
-  <!-- 01 SCARA -->
-  <article class="proj" id="p-scara">
-    <div class="proj-text">
-      <p class="tag mono">Project 01 · Manufacturing Workshop 2</p>
-      <h3>SCARA robot arm</h3>
-      <p>A course project where our team built a SCARA arm from scratch: mechanical design, assembly, and finally an arm that moves on command from a laptop.</p>
-      <dl class="role"><dt>My role</dt><dd>Programmer. I wrote and tuned the motion program until the arm moved the way it was designed to.</dd></dl>
-      <ul class="chips"><li>Robot arm</li><li>Motion programming</li><li>Team build</li></ul>
-    </div>
-    <div class="viewer">
-      <div class="frame"><div class="scene" data-scene="scara" role="img" aria-label="Animated 3D model of a SCARA arm picking and placing a block"></div></div>
-      <p class="spec mono">FIG. 01 — SCARA: two revolute joints + vertical axis · drag to rotate · try “Explode parts”</p>
-    </div>
-  </article>
-
-  <!-- 02 BALANCING -->
-  <article class="proj flip" id="p-balance">
-    <div class="proj-text">
-      <p class="tag mono">Project 02 · Robotics Project course</p>
-      <h3>Self-balancing robot with gripper</h3>
-      <p>A two-wheeled robot that keeps itself upright while gripping and carrying objects, driven with a PS4 controller. Tested, tuned, then put up against other teams at the end of the course.</p>
-      <dl class="role"><dt>My role</dt><dd>Programmer and hardware troubleshooter: the ESP32 control code, plus tracking down wiring and sensor issues during testing.</dd></dl>
-      <ul class="chips"><li>ESP32</li><li>Balance control</li><li>PS4 controller</li><li>CAD: Autodesk Inventor (team)</li></ul>
-    </div>
-    <div class="viewer">
-      <div class="frame"><div class="scene" data-scene="balancer" role="img" aria-label="3D model of a two-wheeled self-balancing robot with a front gripper; tap it to push it"></div></div>
-      <p class="spec mono">FIG. 02 — Tap to push it, or hit “Drive it” and take the controls</p>
-    </div>
-  </article>
-
-  <!-- 03 DDMR -->
-  <article class="proj" id="p-ddmr">
-    <div class="proj-text">
-      <p class="tag mono">Project 03 · Robotics Lab 2</p>
-      <h3>Maze-solving DDMR</h3>
-      <p>A campus differential-drive robot programmed to escape a maze on its own. The arena was drawn at random from three layouts, so the robot had to navigate without knowing the map in advance.</p>
-      <dl class="role"><dt>My role</dt><dd>Programmer: navigation and obstacle-avoidance logic from the ultrasonic sensors. Backed by a Simulink study of DDMR position control across five scenarios.</dd></dl>
-      <ul class="chips"><li>Arduino C/C++</li><li>Ultrasonic sensing</li><li>Autonomous navigation</li><li>MATLAB Simulink</li></ul>
-    </div>
-    <div class="viewer">
-      <div class="frame"><div class="scene" data-scene="ddmr" role="img" aria-label="3D animation of an octagonal robot finding its way through a small maze"></div></div>
-      <p class="spec mono">FIG. 03 — Autonomous run through a random arena · drag to rotate · try “Explode parts”</p>
-    </div>
-  </article>
-
-  <!-- 04 MOGI -->
-  <article class="proj flip" id="p-mogi">
-    <div class="proj-text">
-      <p class="tag mono">Project 04 · ROS 2 simulation</p>
-      <h3>Mogi robot in ROS&nbsp;2 &amp; Gazebo</h3>
-      <p>A wheeled robot simulated in Gazebo, with its sensors streamed into RViz: LiDAR point cloud, camera feed and a red-ball detector. Driven by teleop to check that every reading made sense.</p>
-      <dl class="role"><dt>What I did</dt><dd>Ran the simulation, monitored the sensor topics in RViz and tested object detection while the robot moved.</dd></dl>
-      <ul class="chips"><li>ROS 2</li><li>Gazebo</li><li>RViz</li><li>LiDAR &amp; camera</li></ul>
-    </div>
-    <div class="viewer">
-      <div class="frame"><div class="scene" data-scene="mogi" role="img" aria-label="3D animation of a wheeled robot with a spinning LiDAR scanning a room and spotting a red ball"></div></div>
-      <p class="spec mono">FIG. 04 — LiDAR sweep + red-ball detection · drag to rotate · try “Explode parts”</p>
-    </div>
-  </article>
-
-  <!-- 05 DRONES -->
-  <article class="proj" id="p-drone">
-    <div class="proj-text">
-      <p class="tag mono">Project 05 · Embedded Systems Workshop</p>
-      <h3>Three drones, one payload</h3>
-      <p>Studying and running an open-source ROS&nbsp;2 Humble project: three drones lift a box on cables, dodge obstacles using a LiDAR map and 3D A* planning, then lower it onto the goal.</p>
-      <div class="stat-row"><p class="big">±0.01 m</p><p>placement error at goal (9, 9); mission finished in state <span class="mono">DONE</span>.</p></div>
-      <dl class="role"><dt>My role · team of 3</dt><dd>Built the packages, ran the simulation, and took apart its nodes, topics and mission state machine.</dd></dl>
-      <ul class="chips"><li>ROS 2 Humble</li><li>Python</li><li>RViz2</li><li>Path planning</li></ul>
-    </div>
-    <div class="viewer">
-      <div class="frame"><div class="scene" data-scene="drones" role="img" aria-label="3D animation of three quadcopters carrying a box on cables around an obstacle"></div></div>
-      <p class="spec mono">FIG. 05 — Cooperative cable transport · drag to rotate</p>
-    </div>
-  </article>
-
-  <!-- 06 WAE -->
-  <article class="proj flip feature" id="p-wae">
-    <div class="proj-text">
-      <p class="tag mono">Project 06 · Tech startup</p>
-      <h3>WAE Tambak</h3>
-      <p>A water-quality monitor for shrimp ponds that powers itself: solar panels plus a hydrokinetic turbine harvesting the pond's own wasted flow. The AIoT dashboard stays up 24/7 with no grid or genset, tracks DO, pH, temperature and turbidity, and predicts dissolved oxygen 60–180 minutes ahead so farmers can act before a crash.</p>
-      <dl class="role"><dt>My role</dt><dd>Chief Operating Officer, and programmer on both the hardware and the software side.</dd></dl>
-      <ul class="chips"><li class="hot">Top 30 · Pertamuda Seed &amp; Scale 2026</li><li>AIoT</li><li>Hybrid solar + hydro</li><li>Shown at PENSASI 2026</li></ul>
-      <p class="links"><a class="link-arrow" href="https://kennenthhartono.github.io/dashboardwaetambak/" target="_blank" rel="noopener">Live monitoring dashboard</a> <a class="link-arrow" href="https://kennenthhartono.github.io/waetambakweb/" target="_blank" rel="noopener">Shrimp marketplace site</a></p>
-    </div>
-    <div class="viewer">
-      <div class="frame"><div class="scene" data-scene="wae" role="img" aria-label="3D model of a floating platform with two pontoons, a tilted solar panel, a control box and a small turbine, bobbing on water"></div></div>
-      <p class="spec mono">FIG. 06 — Floating unit · solar + hydrokinetic · drag to rotate · try “Explode parts”</p>
-    </div>
-  </article>
-
-  <!-- 07 WRO -->
-  <article class="proj" id="p-wro">
-    <div class="proj-text">
-      <p class="tag mono">Project 07 · Coaching</p>
-      <h3>Coaching World Robot Olympiad teams</h3>
-      <p>Robotics instructor at Fun Robo Robotics School Jogja since 2024, teaching robot programming, mechanical design and competition strategy with LEGO robotics. Certified WRO coach in 2026.</p>
-      <ol class="podium">
-        <li><span class="mono">2024</span>2nd place, Elementary</li>
-        <li><span class="mono">2025</span>3rd place in Senior categories &amp; 4th place in Elementary categories</li>
-        <li><span class="mono">2026</span>3rd place, RoboMission Senior LEGO</li>
-      </ol>
-    </div>
-    <div class="viewer">
-      <div class="frame"><div class="scene" data-scene="wro" role="img" aria-label="3D animation of a LEGO-style robot running a competition mat next to a podium"></div></div>
-      <p class="spec mono">FIG. 07 — RoboMission-style run · drag to rotate · try “Explode parts”</p>
-    </div>
-  </article>
 </section>
 
 <!-- ============ TOOLS ============ -->
@@ -332,6 +295,7 @@
 
 <!-- ============ OFF THE CLOCK ============ -->
 <section class="off" id="off">
+  <div class="off-view">
   <header class="sec-head">
     <p class="eyebrow">07 — Off the clock</p>
     <h2>Away from the workbench</h2>
@@ -344,6 +308,7 @@
     <figure class="ph g-summit"><div class="ph-in"><img src="assets/img/summit.webp" alt="Kennenth next to the wooden summit sign of Puncak Cendono" loading="lazy" decoding="async"></div><figcaption class="mono">Puncak Cendono, 1,131 m</figcaption></figure>
     <figure class="ph g-media"><div class="ph-in"><img src="assets/img/media.webp" alt="Kennenth with two cameras around his neck in front of an event banner" loading="lazy" decoding="async"></div><figcaption class="mono">Event documentation, 2025</figcaption></figure>
     <figure class="ph g-plant"><div class="ph-in"><img src="assets/img/plant.webp" alt="Kennenth in a red cap and green jacket, carrying a sapling through tall undergrowth" loading="lazy" decoding="async"></div><figcaption class="mono">Tree planting with SRE</figcaption></figure>
+  </div>
   </div>
 </section>
 
@@ -359,7 +324,7 @@
       <li><span class="mono">Proton</span><a href="mailto:kennenth@proton.me">kennenth@proton.me</a></li>
       <li><span class="mono">LinkedIn</span><a href="https://linkedin.com/in/kennenthhartono" target="_blank" rel="noopener">linkedin.com/in/kennenthhartono</a></li>
       <li><span class="mono">Phone</span><a href="tel:+6281215064335">+62 812 1506 4335</a></li>
-      <li><span class="mono">CV</span><a href="assets/cv/CV_Kennenth_Hartono_English.pdf" download hreflang="en">English (PDF)</a> &nbsp;·&nbsp; <a href="assets/cv/CV_Kennenth_Hartono.pdf" download hreflang="id">Indonesian (PDF)</a></li>
+      <li><span class="mono">CV</span><span class="cv-two"><a href="assets/cv/CV_Kennenth_Hartono_English.pdf" download hreflang="en">English (PDF)</a> &nbsp;·&nbsp; <a href="assets/cv/CV_Kennenth_Hartono.pdf" download hreflang="id">Indonesian (PDF)</a></span></li>
     </ul>
     <form class="cform" id="cform" action="https://formspree.io/f/mojpedbz" method="POST">
       <label>Name<input name="name" required autocomplete="name"></label>

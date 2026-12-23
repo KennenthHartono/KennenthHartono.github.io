@@ -31,11 +31,17 @@ function mat(color) {
   if (!matCache[color]) matCache[color] = new THREE.MeshToonMaterial({ color, gradientMap: grad });
   return matCache[color];
 }
+const hullMat = new THREE.MeshBasicMaterial({ color: C.ink, side: THREE.BackSide });
+let HULL = 0;                                       // > 0 while building the scroll journey: thick comic outlines
 const edgeMat = new THREE.LineBasicMaterial({ color: C.ink });
 function mesh(geo, color, { edges = true, angle = 28 } = {}) {
   const m = new THREE.Mesh(geo, mat(color));
   m.castShadow = true;
   if (edges) m.add(new THREE.LineSegments(new THREE.EdgesGeometry(geo, angle), edgeMat));
+  if (edges && HULL) {
+    geo.computeBoundingBox(); const d = geo.boundingBox.getSize(new THREE.Vector3());
+    const h = new THREE.Mesh(geo, hullMat); h.scale.set(1 + 2 * HULL / d.x, 1 + 2 * HULL / d.y, 1 + 2 * HULL / d.z); m.add(h);
+  }
   return m;
 }
 const box = (w, h, d, c, o) => mesh(new THREE.BoxGeometry(w, h, d), c, o);
@@ -51,6 +57,7 @@ function shadowDisk(r = 1.4, opacity = .22) {
   m.rotation.x = -Math.PI / 2; m.position.y = .002; return m;
 }
 function gridFloor(size, div, color = 0xD9CFBA) {
+  if (HULL) return new THREE.Group();
   const g = new THREE.GridHelper(size, div, color, color); g.position.y = 0.001;
   if (color !== 0xD9CFBA) g.userData.dark = [color, 0x3A332C];
   themed.grids.push(g);
@@ -79,8 +86,30 @@ const GL = (() => {
   };
 })();
 
+// ---------- a stage without its own canvas: the journey poses and draws it ----------
+function headless(el, view) {
+  const s = { scene: new THREE.Group(), el, view, tags: [], explodeParts: [], ex: 0, t: 0, headless: true, kick() {}, bar: () => el.barEl || (el.barEl = el.appendChild(document.createElement('div'))) };
+  s.floor = (size = 12, y = 0) => { const f = new THREE.Mesh(new THREE.PlaneGeometry(size, size), new THREE.ShadowMaterial({ opacity: .2 })); f.rotation.x = -Math.PI / 2; f.position.y = y + .003; f.receiveShadow = true; s.scene.add(f); };
+  s.tag = (obj, text, off = [0, .15, 0], side = 0) => { const a = new THREE.Object3D(); a.position.set(...off); obj.add(a); s.tags.push({ a, text, side }); return obj; };
+  s.explodable = (groups, dist = .6) => explodeList(groups, dist, s.explodeParts);
+  return s;
+}
+function explodeList(groups, dist, list) {
+  for (const g of groups) {
+    g.updateMatrixWorld(true);
+    const c = new THREE.Box3().setFromObject(g).getCenter(new THREE.Vector3()); g.worldToLocal(c);
+    for (const ch of g.children) {
+      if (ch.isLineSegments || (ch.material && (ch.material.isMeshBasicMaterial || ch.material.isShadowMaterial))) continue;
+      const bc = new THREE.Box3().setFromObject(ch).getCenter(new THREE.Vector3()); g.worldToLocal(bc);
+      const dir = bc.sub(c); if (dir.lengthSq() < 1e-4) dir.set(0, 1, 0);
+      list.push({ o: ch, base: ch.position.clone(), dir: dir.normalize(), dist });
+    }
+  }
+}
+
 // ---------- scene runner ----------
 function makeStage(el, { bg = null, fov = 30, cam = [5, 4, 6], target = [0, 1, 0], yawDrag = true, maxDpr = 0, pitch = [-0.15, 0.35], shadow = true } = {}) {
+  if (el.headless) return headless(el, { fov, cam, target });
   if (!GL) { el.classList.add('no-gl'); el.textContent = 'This 3D model needs WebGL.'; return null; }
   const cv = document.createElement('canvas'); cv.style.cssText = 'width:100%;height:100%;display:block';
   el.appendChild(cv);
@@ -184,6 +213,7 @@ function makeStage(el, { bg = null, fov = 30, cam = [5, 4, 6], target = [0, 1, 0
   const clock = new THREE.Clock();
   function frame() {
     if (!stage.running) return;
+    if (el._pause) { stage.running = false; return; }
     const dt = Math.min(clock.getDelta(), .05);
     if (!REDUCE) stage.t += dt;
     if (!dragging) {
@@ -229,8 +259,8 @@ function makeStage(el, { bg = null, fov = 30, cam = [5, 4, 6], target = [0, 1, 0
     if (REDUCE && !stage.hold && !dragging && Math.abs(vy) < 1e-4 && Math.abs(stage.exTarget - stage.ex) < .001) { stage.running = false; return; }
     requestAnimationFrame(frame);
   }
-  function kick() { if (stage.visible && !stage.running) { stage.running = true; clock.getDelta(); requestAnimationFrame(frame); } }
-  stage.kick = kick;
+  function kick() { if (!el._pause && stage.visible && !stage.running) { stage.running = true; clock.getDelta(); requestAnimationFrame(frame); } }
+  stage.kick = kick; el._stage = stage;
   themed.stages.push(stage);
   new IntersectionObserver(es => es.forEach(en => {
     stage.visible = en.isIntersecting && el.offsetParent !== null;
@@ -398,6 +428,7 @@ function balancer(el) {
     }
   };
   s.kick();
+  return s;
 }
 
 // ============ 2. SCARA ARM ============
@@ -463,6 +494,7 @@ function scara(el) {
     } else { part.position.copy(rest); }
   };
   s.kick();
+  return s;
 }
 
 // ============ 3. DDMR IN A MAZE ============
@@ -536,6 +568,7 @@ function ddmr(el) {
     trail.material.dashOffset = -t * .3;
   };
   s.kick();
+  return s;
 }
 
 // ============ 4. THREE DRONES CARRYING A BOX ============
@@ -543,7 +576,7 @@ function drones(el) {
   const s = makeStage(el, { bg: C.paper3, fov: 32, cam: [7, 5.2, 8], target: [0, 1.6, 0] });
   if (!s) return;
   s.scene.add(gridFloor(14, 28)); s.floor(16);
-  const pillar = at(cyl(.45, .45, 3.2, C.orange, 18), 0, 1.6, 0); s.scene.add(pillar);
+  const pillar = at(cyl(.45, .45, 3.2, HULL ? C.white : C.orange, 18), 0, 1.6, 0); s.scene.add(pillar);
   s.scene.add(at(box(1.4, .6, .6, C.rust), 2.6, .3, -2.2));
   const goal = new THREE.Group(); goal.position.set(-3, .01, 2.4); s.scene.add(goal);
   goal.add(at(box(1.2, .02, 1.2, C.mustard, { edges: false }), 0, 0, 0));
@@ -583,10 +616,11 @@ function drones(el) {
       q.userData.props.forEach((p, j) => p.rotation.y = t * 40 * (j % 2 ? 1 : -1));
       const top = q.position.clone().add(new THREE.Vector3(0, -.06, 0));
       const corner = new THREE.Vector3(Math.sign(q.userData.off.x) * .25, payload.position.y + .22, Math.sign(q.userData.off.z || 1) * .25);
-      cables[i].geometry.setFromPoints([top, corner]);
+      const cp = cables[i].geometry.attributes.position; cp.setXYZ(0, top.x, top.y, top.z); cp.setXYZ(1, corner.x, corner.y, corner.z); cp.needsUpdate = true;
     });
   };
   s.kick();
+  return s;
 }
 
 // ============ 5. WAE TAMBAK FLOATING UNIT ============
@@ -603,7 +637,11 @@ function wae(el) {
   if (!s) return;
   // pond water
   s.scene.fog = new THREE.Fog(TH.bg[isDark() ? 1 : 0], 7, 15);
-  const wg = new THREE.PlaneGeometry(30, 30, 60, 60); wg.rotateX(-Math.PI / 2);
+  const wg = HULL ? new THREE.PlaneGeometry(6.8, 6.8, 26, 26) : new THREE.PlaneGeometry(30, 30, 60, 60); wg.rotateX(-Math.PI / 2);
+  if (HULL) {                                       // the journey shows a round slice of the pond instead of open water
+    const a = wg.attributes.position; for (let i = 0; i < a.count; i++) { const x = a.getX(i) / 3.4, z = a.getZ(i) / 3.4; a.setX(i, x * Math.sqrt(1 - z * z / 2) * 3.4); a.setZ(i, z * Math.sqrt(1 - x * x / 2) * 3.4); }
+    s.scene.add(at(cyl(3.42, 3.2, .7, 0x2F6B73, 48), 0, -.46, 0));
+  }
   const water = new THREE.Mesh(wg, new THREE.MeshToonMaterial({ color: C.water, gradientMap: grad, transparent: true, opacity: .92 }));
   water.receiveShadow = true; s.scene.add(water);
   const wpos = wg.attributes.position, base = wpos.array.slice();
@@ -650,6 +688,7 @@ function wae(el) {
     rotor.rotation.x = t * 3;
   };
   s.kick();
+  return s;
 }
 
 
@@ -713,6 +752,7 @@ function orbit(el) {
     sparks.forEach((sp, i) => { sp.rotation.y = t * 2 + i; sp.scale.setScalar(.6 + .5 * Math.abs(Math.sin(t * 1.5 + i))); });
   };
   s.kick();
+  return s;
 }
 
 // ============ MOGI ROBOT: LIDAR SWEEP + RED BALL ============
@@ -763,6 +803,7 @@ function mogi(el) {
     tag.rotation.y = t;
   };
   s.kick();
+  return s;
 }
 
 // ============ WRO: LEGO-STYLE ROBOT ON A MAT ============
@@ -801,6 +842,7 @@ function wro(el) {
     cup.rotation.y = t;
   };
   s.kick();
+  return s;
 }
 
 
@@ -858,3 +900,6 @@ const io = new IntersectionObserver(es => es.forEach(e => {
   if (fn) fn(e.target);
 }), { rootMargin: '300px 0px' });
 document.querySelectorAll('[data-scene]').forEach(el => io.observe(el));
+
+window.__journey = { THREE, builders, REDUCE, hullMat, setHull: v => { HULL = v; } };
+import('./journey.js');
