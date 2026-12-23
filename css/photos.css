@@ -51,3 +51,14 @@
 .face img{left:6.71%;top:6.71%;width:86.58%;height:86.58%;object-fit:cover}
 .cv-two{display:inline}
 body .contact .cv-two{font:inherit;color:inherit;letter-spacing:normal;text-transform:none}
+
+/* gallery slides sideways while the page scrolls (main.js adds .slide) */
+.off.slide{padding:0;position:relative}
+.off.slide .off-view{position:sticky;top:0;height:100vh;height:100svh;min-height:560px;overflow:hidden;display:flex;flex-direction:column;justify-content:center;gap:clamp(22px,4vh,44px);padding:76px 0 24px;box-sizing:border-box}
+.off.slide .sec-head{margin-bottom:0;width:100%;box-sizing:border-box}
+.off.slide .off-grid{display:flex;align-items:flex-start;gap:clamp(24px,3.4vw,56px);width:max-content;max-width:none;margin:0;padding:0 max(var(--pad),calc((100vw - var(--max))/2 + var(--pad)));will-change:transform}
+.off.slide .off-grid .ph{flex:none;width:calc(min(50vh,430px)*.8)}
+.off.slide .off-grid .ph:nth-child(even){margin-top:3.4vh}
+.off.slide .off-grid .ph:nth-child(3n+1){width:calc(min(50vh,430px)*1)}
+.off.slide .off-grid .ph-in{aspect-ratio:auto;height:min(50vh,430px)}
+.off.slide .off-grid .ph:nth-child(even) .ph-in{height:min(46vh,395px)}
