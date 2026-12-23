@@ -173,7 +173,7 @@ function start() {
     shown = 0; sharpen(); canvas.style.height = H + 'px';
     ortho.right = W; ortho.bottom = H; ortho.top = 0; ortho.updateProjectionMatrix(); bgMesh.scale.set(W, H, 1);
     // resting place of the hero portrait once the hero is pinned (cached: nothing is measured while scrolling)
-    const st = orbitEl.parentElement; sg = { x: st.offsetLeft + st.offsetWidth / 2, y: st.offsetTop + st.offsetHeight / 2 + top, h: st.offsetHeight };
+    const st = orbitEl.parentElement, sr = st.getBoundingClientRect(); sg = { x: sr.left + sr.width / 2, /* from the window's edge: the hero is centred on wide screens */ y: st.offsetTop + st.offsetHeight / 2 + top, h: st.offsetHeight };
     const s1 = narrow ? Math.max(H * .74, W * 1.02) : Math.max(H * 1.1, W * .68), x1 = narrow ? cl(W * .5 - .585 * s1, W - s1, 0) : W - s1, y1 = narrow ? 0 : Math.min(48, (H - s1) * .3);
     ph = { s1, x1, y1 }; photoEl.style.width = photoEl.style.height = s1 + 'px';
     const d = s1 * 1.113; ring.style.width = ring.style.height = d + 'px'; ring.style.margin = `${-s1 * .0565}px 0 0 ${-s1 * .0565}px`; ring.style.border = `${s1 * .0565}px solid #E2622B`;
