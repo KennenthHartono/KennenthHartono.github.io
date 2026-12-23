@@ -101,7 +101,7 @@
   });
 
   // cycling roles under the name: [lead-in, role]
-  const roles = [["I'm a", 'Mechatronics Engineering student'], ["I'm a", 'Certified WRO coach'], ["I'm a", 'Web3 bug hunter'], ["I'm an", 'embedded & IoT tinkerer'], ["I'm the", 'COO of WAE Tambak'], ["I'm a", 'ROS 2 explorer']];
+  const roles = [["I'm a", 'Mechatronics Engineering student'], ["I'm a", 'Certified WRO coach'], ["I'm a", 'Web3 bug hunter'], ["I'm an", 'embedded & IoT tinkerer'], ["I'm the", 'COO of WAE Tambak'], ["I'm a", 'robotics instructor'], ["I'm a", 'ROS 2 explorer']];
   const rl = $('#roleLine'), rp = $('#rolePre'), rw = $('#roleWord');
   if (rl && !reduce) {
     let i = 0;
