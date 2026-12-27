@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<script>if(!/\/$|\.html$/.test(location.pathname))location.replace(location.pathname+'/'+location.hash)</script>
+<title>Kennenth Hartono, the exhibition</title>
+<link rel="canonical" href="https://kennenthhartono.my.id/exhibition/">
+<meta property="og:type" content="website"><meta property="og:url" content="https://kennenthhartono.my.id/exhibition/">
+<meta property="og:title" content="Kennenth Hartono, the exhibition"><meta property="og:description" content="Walk through thirteen 3D halls of robots, web tools, a startup, coaching, hapkido and travels.">
+<meta property="og:image" content="https://kennenthhartono.my.id/exhibition/img/og.jpg"><meta name="twitter:card" content="summary_large_image">
+<meta name="description" content="Walk through thirteen 3D halls of Kennenth Hartono's robots, web tools, startup, coaching, hapkido and travels.">
+<meta name="theme-color" content="#F1EADB">
+<link rel="preload" href="../assets/fonts/fraunces.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="gl" aria-hidden="true"></canvas>
+<div id="veil" aria-hidden="true"></div>
+<div id="load" role="status"><p>Opening the doors</p><b><i></i></b></div>
+<header>
+  <a class="chip" href="../index.html">← Portfolio</a>
+  <p class="chip" id="where" aria-live="polite">Plaza</p>
+  <button class="chip" id="tour" type="button" aria-pressed="false"><svg viewBox="0 0 12 12" width="11" height="11" aria-hidden="true"><path d="M2 1l9 5-9 5z" fill="currentColor"/></svg> <span>Play tour</span></button>
+  <button class="chip" id="planBtn" type="button" aria-expanded="false" aria-controls="plan">Halls</button>
+</header>
+<div id="bar" aria-hidden="true"></div>
+<nav id="plan" aria-label="Halls"></nav>
+<main>
+<section data-stop="plaza"><div class="card"><h1>The exhibition</h1><p>Thirteen halls of Kennenth Hartono's robots, code, water, medals and mountains. Scroll to walk through them.</p><p class="row"><a class="btn" href="#hello" id="enter">Walk in</a></p></div></section>
+<section data-stop="hello"><div class="card"><h2>Hi, I'm Ken</h2><p>I study Mechatronics Engineering at EEPIS Surabaya. I am happiest when a robot I programmed finally moves the way it should.</p><p class="pics" data-pics="portrait"></p></div></section>
+<section data-stop="numbers"><div class="card"><h2>What you will find here</h2><p>Seven engineering projects, eight web tools, a startup, three seasons of coaching and a hapkido podium. Tap any picture to open it.</p></div></section>
+<section data-stop="scara"><div class="card"><h2>SCARA robot arm</h2><p>Our team built this arm from scratch: design, assembly, then motion on command from a laptop. I wrote and tuned the motion program.</p><p class="pics" data-pics="scara"></p></div></section>
+<section data-stop="balance"><div class="card"><h2>Self-balancing robot</h2><p>It stays upright on two wheels while it grips and carries, driven by an ESP32 and a PS4 controller. I wrote the control code.</p><p class="pics" data-pics="balance desk cad1"></p></div></section>
+<section data-stop="maze"><div class="card"><h2>A robot that finds its own way out</h2><p>The arena was drawn at random, so the robot could not know the map. I programmed its navigation around ultrasonic sensors.</p><p class="pics" data-pics="ddmr1 ddmr-team"></p></div></section>
+<section data-stop="sims"><div class="card"><h2>Simulated in ROS 2</h2><p>Three drones share one load on cables and land it within a centimetre. The Mogi robot reads its room with LiDAR and a camera.</p></div></section>
+<section data-stop="security"><div class="card"><h2>Web and security tools</h2><p>Small browser tools for learning how attacks and defences work. Tap a screen to try one.</p><p class="pics" data-pics="web-ransomlabx web-metadata-extractor web-password-analyzer web-ransomlab"></p></div></section>
+<section data-stop="tools"><div class="card"><h2>Tools for the bench</h2><p>Resistor colour codes, Ohm's law, everyday utilities and a mock of decentralized identity. Tap a screen to try one.</p><p class="pics" data-pics="web-resistor web-ohm web-toolbox web-dims"></p></div></section>
+<section data-stop="wae"><div class="card"><h2>WAE Tambak</h2><p>A shrimp-pond monitor that runs on sun and the pond's own current, and warns farmers one to three hours before oxygen drops.</p><p class="pics" data-pics="solar"></p></div></section>
+<section data-stop="wae2"><div class="card"><h2>National Top 30</h2><p>I am Chief Operating Officer and program the hardware and software. Top 30 of Pertamuda Seed &amp; Scale 2026.</p><p class="row"><a class="btn" href="https://kennenthhartono.github.io/dashboardwaetambak/" target="_blank" rel="noopener">Dashboard</a><a class="btn alt" href="https://kennenthhartono.github.io/waetambakweb/" target="_blank" rel="noopener">Marketplace</a></p><p class="pics" data-pics="booth pensasi"></p></div></section>
+<section data-stop="sre"><div class="card"><h2>Society of Renewable Energy</h2><p>On the education staff from 2025 to 2026: teaching sustainability, planting trees and seeing how waste becomes power.</p><p class="pics" data-pics="teach plant sre-visit"></p></div></section>
+<section data-stop="arena"><div class="card"><h2>World Robot Olympiad</h2><p>Since 2024 I teach at Fun Robo Robotics School Jogja and coach teams in programming, mechanical design and match strategy.</p><p class="pics" data-pics="wro-coach lego badge"></p></div></section>
+<section data-stop="podium"><div class="card"><h2>Three seasons, three podiums</h2><p>2nd place in 2024, 3rd and 4th in 2025, and 3rd in RoboMission Senior in 2026.</p><p class="pics" data-pics="wro-team wro3"></p></div></section>
+<section data-stop="hapkido"><div class="card"><h2>Hapkido</h2><p>I trained hapkido in high school and finished 3rd at POPDA DIY 2024, the Yogyakarta provincial student games.</p><p class="pics" data-pics="stance popda"></p></div></section>
+<section data-stop="djarum"><div class="card"><h2>Djarum Beasiswa Plus</h2><p>A national scholarship by Djarum Foundation. For one year it pairs funding with soft-skills training. I am a 2026/2027 scholar.</p><p class="pics" data-pics="scholar dj-squad"></p></div></section>
+<section data-stop="building"><div class="card"><h2>Character Building</h2><p>The training that opens the scholarship year. Ours was in Purwakarta in 2026, with helmets, harnesses and a bamboo pavilion.</p><p class="pics" data-pics="dj-trip dj-rope dj-team dj-green dj-blue dj-red"></p></div></section>
+<section data-stop="beswan"><div class="card"><h2>Being a Beswan</h2><p>That is what scholars are called. After Character Building, the programme moves on to Leadership Development and Nation Building.</p><p class="pics" data-pics="dj-certs talk"></p></div></section>
+<section data-stop="lead"><div class="card"><h2>Leading people</h2><p>In 2026 I chaired the Mechatronics Engineering Student Association at EEPIS.</p><p class="pics" data-pics="chairs crowd"></p></div></section>
+<section data-stop="voice"><div class="card"><h2>Mic and camera</h2><p>On the mic at an event, and documenting others from behind the camera.</p><p class="pics" data-pics="mic media camera"></p></div></section>
+<section data-stop="awards"><div class="card"><h2>Awards</h2><p>Seven competition certificates, climbing the wall. Tap one to read it.</p></div></section>
+<section data-stop="training"><div class="card"><h2>Training</h2><p>Thirteen courses in leadership, networks, IoT, blockchain and security.</p></div></section>
+<section data-stop="outside"><div class="card"><h2>Somewhere uphill</h2><p>Puncak Cendono at 1,131 m, and Fort Willem I in Ambarawa.</p><p class="pics" data-pics="summit fort"></p></div></section>
+<section data-stop="contact"><div class="card"><h2>Let's build something</h2><p>My inbox is open for internships, collaboration and good ideas. <small>Tour voice by <a href="https://elevenlabs.io" target="_blank" rel="noopener">elevenlabs.io</a>.</small></p><p class="row"><a class="btn" href="mailto:kennenthhartono@gmail.com">Email me</a><a class="btn alt" href="https://linkedin.com/in/kennenthhartono" target="_blank" rel="noopener">LinkedIn</a><a class="btn alt" href="../index.html">Portfolio</a></p></div></section>
+</main>
+<dialog id="box" aria-label="Picture"><figure><img id="boxImg" alt=""><figcaption><span id="boxCap"></span><a class="btn" id="boxLink" target="_blank" rel="noopener" hidden>Open it live</a><button class="btn alt" type="button" data-close>Close</button></figcaption></figure></dialog>
+<script type="module" src="main.js"></script>
+</body>
+</html>
