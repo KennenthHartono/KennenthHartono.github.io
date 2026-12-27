@@ -117,7 +117,7 @@
   }
 
   // where am I: progress line + current section in the menu
-  const prog = $('#prog'), links = $$('#menu a'), secs = links.map(a => $(a.getAttribute('href')));
+  const prog = $('#prog'), links = $$('#menu a[href^="#"]'), secs = links.map(a => $(a.getAttribute('href')));
   let queued = false;
   const onScroll = () => {
     queued = false;
@@ -148,7 +148,7 @@
       const link = el.closest('a, button, .zoom, .intro');
       cur.classList.toggle('off', !!native);
       cur.classList.toggle('link', !!link);
-      tag.textContent = native ? '' : el.closest('.intro') ? 'skip' : el.closest('.zoom') ? 'open' : el.closest('.tool-grid a') ? 'visit' : el.closest('[download]') ? 'download' : el.tagName === 'CANVAS' ? 'drag' : '';
+      tag.textContent = native ? '' : el.closest('.intro') ? 'skip' : el.closest('.zoom') ? 'open' : el.closest('.tool-grid a') ? 'visit' : el.closest('[download]') ? 'download' : el.tagName === 'CANVAS' ? (el.classList.contains('aim') || el.closest('.driving') ? '' : 'drag') : '';
     };
     addEventListener('pointermove', e => {
       if (e.pointerType !== 'mouse') return;

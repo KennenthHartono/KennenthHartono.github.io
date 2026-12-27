@@ -21,6 +21,7 @@
 <link rel="preload" href="assets/fonts/space-grotesk.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="css/style.css">
 <link rel="stylesheet" href="css/photos.css">
+<link rel="stylesheet" href="css/workshop.css">
 <script>try{var t=localStorage.getItem("theme");document.documentElement.dataset.theme=t==="dark"?"dark":"light"}catch(e){}</script>
 <noscript><style>.intro{display:none}</style></noscript>
 <script type="importmap">{"imports":{"three":"./js/three.module.min.js"}}</script>
@@ -81,6 +82,29 @@
     <p class="drag-hint mono" aria-hidden="true">↻ drag · tap to spin</p>
   </div>
 </section>
+
+<!-- ============ THE WORKSHOP ============ -->
+<section class="shop" id="shop" aria-label="Kennenth's workshop">
+  <div class="shop-sun" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+  <canvas class="shop-gl" id="shopGl" tabindex="-1" role="img" aria-label="3D model of a small workshop with its roof off. Six areas: robotics lab, maze arena, simulation room, classroom, shrimp pond and desk."></canvas>
+  <div class="shop-pins" id="shopPins"></div>
+
+  <div class="shop-intro" id="shopIntro">
+    <p class="eyebrow">Take a look around</p>
+    <h2 class="shop-title">Step inside my workshop</h2>
+    <p class="lead">Pick a room and walk in, or take a robot and drive around.</p>
+    <div class="hero-cta"><button class="btn" type="button" data-drive>Drive a robot in</button><button class="btn ghost" type="button" data-room="lab">Enter the lab</button></div>
+  </div>
+
+  <div class="shop-card" id="shopCard" hidden tabindex="-1" aria-live="polite"></div>
+
+  <div class="shop-tools" id="shopTools" role="group" aria-label="Workshop controls"></div>
+  <div class="shop-hud" id="shopHud" hidden><b>0/6</b><p role="status"></p></div>
+  <div class="shop-pad" id="shopPad" hidden aria-label="Drive stick" role="application"><i></i></div>
+
+  <nav class="shop-nav" id="shopNav" aria-label="Rooms"></nav>
+</section>
+
 
 <!-- ============ ABOUT ============ -->
 <section class="about" id="about">
@@ -287,6 +311,7 @@
     <li><button class="zoom arow" data-full="images/cert-top50.webp"><span class="yr mono">2025</span><span class="a-t">Top 50 Finalist, National Essay Competition <em>IYREF 2025, ITB</em></span><span class="a-l mono">View ↗</span></button></li>
     <li><button class="zoom arow" data-full="images/cert-wro2025.webp"><span class="yr mono">2025</span><span class="a-t">3rd &amp; 4th Place as coach, WRO Indonesia <em>Senior &amp; Elementary categories · Surabaya</em></span><span class="a-l mono">View ↗</span></button></li>
     <li><div class="arow"><span class="yr mono">2024</span><span class="a-t">2nd Place as coach, WRO Indonesia <em>Elementary</em></span><span class="a-l mono">National</span></div></li>
+    <li><button class="zoom arow" data-full="images/popda-hapkido.webp"><span class="yr mono">2024</span><span class="a-t">3rd Place, Hapkido <em>POPDA DIY, Yogyakarta provincial student games</em></span><span class="a-l mono">View ↗</span></button></li>
     <li><button class="zoom arow" data-full="images/cert-wro2023.webp"><span class="yr mono">2023</span><span class="a-t">4th Place, WRO Indonesia <em>RoboMission Senior, as competitor</em></span><span class="a-l mono">View ↗</span></button></li>
     <li><button class="zoom arow" data-full="images/cert-uny.webp"><span class="yr mono">2022</span><span class="a-t">3rd Place &amp; Best Presentation, Scientific Writing <em>12th National Geography Festival, UNY</em></span><span class="a-l mono">View ↗</span></button></li>
     <li><button class="zoom arow" data-full="images/cert-smartliving.webp"><span class="yr mono">2021</span><span class="a-t">1st Place &amp; Best Presentation, Smart Living Competition <em>Mechatronics Day, Swiss German University</em></span><span class="a-l mono">View ↗</span></button></li>
@@ -336,7 +361,7 @@
   <header class="sec-head">
     <p class="eyebrow">07 — Off the clock</p>
     <h2>Away from the workbench</h2>
-    <p class="sec-lead">Teaching, filming live events, planting trees, or somewhere uphill.</p>
+    <p class="sec-lead">Teaching, sparring, filming live events, planting trees, or somewhere uphill.</p>
   </header>
   <div class="off-grid">
     <figure class="ph g-camera"><div class="ph-in"><img src="assets/img/camera.webp" alt="Kennenth wearing a headset, operating a video camera at a dark live event" loading="lazy" decoding="async"></div><figcaption class="mono">Camera duty, live event</figcaption></figure>
@@ -345,6 +370,7 @@
     <figure class="ph g-summit"><div class="ph-in"><img src="assets/img/summit.webp" alt="Kennenth next to the wooden summit sign of Puncak Cendono" loading="lazy" decoding="async"></div><figcaption class="mono">Puncak Cendono, 1,131 m</figcaption></figure>
     <figure class="ph g-media"><div class="ph-in"><img src="assets/img/media.webp" alt="Kennenth with two cameras around his neck in front of an event banner" loading="lazy" decoding="async"></div><figcaption class="mono">Event documentation, 2025</figcaption></figure>
     <figure class="ph g-plant"><div class="ph-in"><img src="assets/img/plant.webp" alt="Kennenth in a red cap and green jacket, carrying a sapling through tall undergrowth" loading="lazy" decoding="async"></div><figcaption class="mono">Tree planting with SRE</figcaption></figure>
+    <figure class="ph g-hapkido"><div class="ph-in"><img src="assets/img/hapkido.webp" alt="Kennenth in hapkido sparring gear and headguard, gloves up before a bout" loading="lazy" decoding="async"></div><figcaption class="mono">Hapkido, 2024</figcaption></figure>
   </div>
   </div>
 </section>

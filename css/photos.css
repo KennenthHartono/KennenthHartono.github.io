@@ -62,3 +62,11 @@ body .contact .cv-two{font:inherit;color:inherit;letter-spacing:normal;text-tran
 .off.slide .off-grid .ph:nth-child(3n+1){width:calc(min(50vh,430px)*1)}
 .off.slide .off-grid .ph-in{aspect-ratio:auto;height:min(50vh,430px)}
 .off.slide .off-grid .ph:nth-child(even) .ph-in{height:min(46vh,395px)}
+
+/* the way into the exhibition */
+.expo{display:block;position:relative;overflow:hidden;border-block:2px solid var(--line);background:#F1EADB;color:#1E1A16;text-decoration:none}
+.expo img{display:block;width:100%;height:min(82vh,50vw);min-height:460px;object-fit:cover;object-position:50% 60%;transition:scale .6s cubic-bezier(.2,.7,.2,1)}.expo:hover img{scale:1.035}
+.expo-t{position:absolute;left:clamp(16px,4vw,56px);bottom:clamp(16px,4vw,48px);width:min(400px,calc(100% - 32px));background:#FBF7EE;border:2px solid #1E1A16;padding:1.4rem 1.5rem 1.6rem;display:grid;gap:.6rem;justify-items:start}
+.expo-t strong{font-family:var(--display,Fraunces),Fraunces,serif;font-weight:900;font-size:2.1rem;line-height:1.05;letter-spacing:-.02em}.expo .btn{margin-top:.5rem;background:#1E1A16;color:#FBF7EE;border-color:#1E1A16}
+@media(max-width:760px){.expo img{height:76vh;object-position:50% 50%}}
+@media(prefers-reduced-motion:reduce){.expo img{transition:none}}

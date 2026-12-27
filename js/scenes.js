@@ -31,11 +31,17 @@ function mat(color) {
   if (!matCache[color]) matCache[color] = new THREE.MeshToonMaterial({ color, gradientMap: grad });
   return matCache[color];
 }
+const hullMat = new THREE.MeshBasicMaterial({ color: C.ink, side: THREE.BackSide });
+let HULL = 0;                                       // > 0 while building the workshop: thick comic outlines
 const edgeMat = new THREE.LineBasicMaterial({ color: C.ink });
 function mesh(geo, color, { edges = true, angle = 28 } = {}) {
   const m = new THREE.Mesh(geo, mat(color));
   m.castShadow = true;
   if (edges) m.add(new THREE.LineSegments(new THREE.EdgesGeometry(geo, angle), edgeMat));
+  if (edges && HULL) {
+    geo.computeBoundingBox(); const d = geo.boundingBox.getSize(new THREE.Vector3());
+    const h = new THREE.Mesh(geo, hullMat); h.scale.set(1 + 2 * HULL / d.x, 1 + 2 * HULL / d.y, 1 + 2 * HULL / d.z); m.add(h);
+  }
   return m;
 }
 const box = (w, h, d, c, o) => mesh(new THREE.BoxGeometry(w, h, d), c, o);
@@ -51,6 +57,7 @@ function shadowDisk(r = 1.4, opacity = .22) {
   m.rotation.x = -Math.PI / 2; m.position.y = .002; return m;
 }
 function gridFloor(size, div, color = 0xD9CFBA) {
+  if (HULL) return new THREE.Group();
   const g = new THREE.GridHelper(size, div, color, color); g.position.y = 0.001;
   if (color !== 0xD9CFBA) g.userData.dark = [color, 0x3A332C];
   themed.grids.push(g);
@@ -79,8 +86,30 @@ const GL = (() => {
   };
 })();
 
+// ---------- a stage without its own canvas: the workshop poses and draws it ----------
+function headless(el, view) {
+  const s = { scene: new THREE.Group(), el, view, tags: [], explodeParts: [], ex: 0, t: 0, headless: true, kick() {}, bar: () => el.barEl || (el.barEl = el.appendChild(document.createElement('div'))) };
+  s.floor = (size = 12, y = 0) => { const f = new THREE.Mesh(new THREE.PlaneGeometry(size, size), new THREE.ShadowMaterial({ opacity: .2 })); f.rotation.x = -Math.PI / 2; f.position.y = y + .003; f.receiveShadow = true; s.scene.add(f); };
+  s.tag = (obj, text, off = [0, .15, 0], side = 0) => { const a = new THREE.Object3D(); a.position.set(...off); obj.add(a); s.tags.push({ a, text, side }); return obj; };
+  s.explodable = (groups, dist = .6) => explodeList(groups, dist, s.explodeParts);
+  return s;
+}
+function explodeList(groups, dist, list) {
+  for (const g of groups) {
+    g.updateMatrixWorld(true);
+    const c = new THREE.Box3().setFromObject(g).getCenter(new THREE.Vector3()); g.worldToLocal(c);
+    for (const ch of g.children) {
+      if (ch.isLineSegments || (ch.material && (ch.material.isMeshBasicMaterial || ch.material.isShadowMaterial))) continue;
+      const bc = new THREE.Box3().setFromObject(ch).getCenter(new THREE.Vector3()); g.worldToLocal(bc);
+      const dir = bc.sub(c); if (dir.lengthSq() < 1e-4) dir.set(0, 1, 0);
+      list.push({ o: ch, base: ch.position.clone(), dir: dir.normalize(), dist });
+    }
+  }
+}
+
 // ---------- scene runner ----------
 function makeStage(el, { bg = null, fov = 30, cam = [5, 4, 6], target = [0, 1, 0], yawDrag = true, maxDpr = 0, pitch = [-0.15, 0.35], shadow = true } = {}) {
+  if (el.headless) return headless(el, { fov, cam, target });
   if (!GL) { el.classList.add('no-gl'); el.textContent = 'This 3D model needs WebGL.'; return null; }
   const cv = document.createElement('canvas'); cv.style.cssText = 'width:100%;height:100%;display:block';
   el.appendChild(cv);
@@ -184,6 +213,7 @@ function makeStage(el, { bg = null, fov = 30, cam = [5, 4, 6], target = [0, 1, 0
   const clock = new THREE.Clock();
   function frame() {
     if (!stage.running) return;
+    if (el._pause) { stage.running = false; return; }
     const dt = Math.min(clock.getDelta(), .05);
     if (!REDUCE) stage.t += dt;
     if (!dragging) {
@@ -229,8 +259,8 @@ function makeStage(el, { bg = null, fov = 30, cam = [5, 4, 6], target = [0, 1, 0
     if (REDUCE && !stage.hold && !dragging && Math.abs(vy) < 1e-4 && Math.abs(stage.exTarget - stage.ex) < .001) { stage.running = false; return; }
     requestAnimationFrame(frame);
   }
-  function kick() { if (stage.visible && !stage.running) { stage.running = true; clock.getDelta(); requestAnimationFrame(frame); } }
-  stage.kick = kick;
+  function kick() { if (!el._pause && stage.visible && !stage.running) { stage.running = true; clock.getDelta(); requestAnimationFrame(frame); } }
+  stage.kick = kick; el._stage = stage;
   themed.stages.push(stage);
   new IntersectionObserver(es => es.forEach(en => {
     stage.visible = en.isIntersecting && el.offsetParent !== null;
@@ -354,6 +384,7 @@ function balancer(el) {
 
   // inverted-pendulum-ish balance: a damped spring on pitch, nudged by taps and by accelerating
   let th = .1, w = 0, roll = 0;
+  s.robot = robot; s.cup = cup;
   s.onTap = () => { w += (Math.random() < .5 ? -1 : 1) * 2.6; };
   s.update = (t, dtA, dtRaw) => {
     const dt = driving ? dtRaw : dtA;               // driving works with reduced motion too: the visitor asked for it
@@ -371,12 +402,13 @@ function balancer(el) {
         cup.position.x = Math.max(-2.2, Math.min(2.2, cup.position.x)); cup.position.z = Math.max(-2.2, Math.min(2.2, cup.position.z));
       }
     }
+    if (s.ext) push = s.ext.push;                    // the workshop drives this robot around itself
     const acc = -38 * th - 5.2 * w + (REDUCE ? 0 : Math.sin(t * 1.7) * .9) + push;
     w += acc * dt; th += w * dt; th = Math.max(-.6, Math.min(.6, th));
     tilt.rotation.x = th;
-    roll += (driving ? vel / R : -w * 2.4) * dt;
+    roll += (s.ext ? s.ext.v / R : driving ? vel / R : -w * 2.4) * dt;
     wheels.forEach(wl => wl.rotation.x = roll);
-    tilt.position.z = driving ? 0 : -roll * R * .25;
+    tilt.position.z = driving || s.ext ? 0 : -roll * R * .25;
     if (driving) {
       snap = Math.max(0, snap - dt);
       const near = Math.hypot(robot.position.x - cup.position.x, robot.position.z - cup.position.z) < 1.7;
@@ -398,6 +430,7 @@ function balancer(el) {
     }
   };
   s.kick();
+  return s;
 }
 
 // ============ 2. SCARA ARM ============
@@ -448,7 +481,31 @@ function scara(el) {
   const rest = new THREE.Vector3(A.x, .23, A.z);
   part.position.copy(rest); { const [a, b] = ik(A); part.rotation.y = a + b; }
   const ee = new THREE.Vector3();
-  s.update = (t) => {
+  // hand control: the gripper goes where it is told, the joint angles come from the inverse kinematics above
+  s.part = part; s.quill = quill;
+  s.rest = rest;
+  s.hand = on => {                                  // take over from wherever the arm is; on release it tidies the block away, then resumes
+    if (!on) { if (s.man) s.man.home = true; return; }
+    if (s.man) { s.man.home = false; return; }
+    quill.updateWorldMatrix(true, false); ee.set(0, -1.05, 0); quill.localToWorld(ee); s.scene.worldToLocal(ee);
+    s.man = { x: ee.x, z: ee.z, tx: ee.x, tz: ee.z, dn: Math.min(1, -quill.position.y / .42), g: s.carrying ? 1 : 0, hold: !!s.carrying, go: false };
+  };
+  function byHand(dt) {
+    const m = s.man, k = 1 - Math.exp(-dt * 8);
+    if (m.home && !m.go && m.dn <= 0) {
+      if (m.hold) { m.tx = A.x; m.tz = A.z; m.go = true; }
+      else if (Math.hypot(rest.x - A.x, rest.z - A.z) > .03) { m.tx = rest.x; m.tz = rest.z; m.go = true; }
+      else if (Math.hypot(m.x - A.x, m.z - A.z) > .01) { m.tx = A.x; m.tz = A.z; }
+      else { s.man = null; s.carrying = false; s.resume = P[0][6]; return; }
+    } m.x += (m.tx - m.x) * k; m.z += (m.tz - m.z) * k;
+    m.dn = Math.max(0, Math.min(1, m.dn + (m.go ? (Math.hypot(m.tx - m.x, m.tz - m.z) < .012 ? 1 : 0) : -1) * dt * 2.8));
+    if (m.go && m.dn >= 1) { if (m.hold) { m.hold = false; m.did = 'drop'; } else if (Math.hypot(m.x - rest.x, m.z - rest.z) < .2) { m.hold = true; m.did = 'grab'; } else m.did = 'miss'; m.go = false; }
+    m.g += ((m.hold ? 1 : 0) - m.g) * Math.min(1, dt * 14);
+    const [q1, q2] = ik(m); m.q = [q1, q2]; j1.rotation.y = q1; j2.rotation.y = q2; quill.position.y = -m.dn * .42; fA.position.x = -.18 + m.g * .045; fB.position.x = .18 - m.g * .045;
+    if (m.hold) { ee.set(m.x, Math.max(.23, .23 + (1 - m.dn) * .42), m.z); part.position.copy(ee); part.rotation.y = q1 + q2; rest.set(m.x, .23, m.z); } else part.position.copy(rest);
+  }
+  s.update = (t, dtA, dtRaw) => {
+    if (s.man) return byHand(dtRaw || dtA || .016);
     let u = t % total, i = 0; while (u > P[i][6] && i < P.length - 1) { u -= P[i][6]; i++; }
     const [a, b, z0, z1, grip, carry, dur] = P[i]; const k = ease(Math.min(1, u / dur));
     const [q1, q2] = ik(a.clone().lerp(b, k));
@@ -456,13 +513,15 @@ function scara(el) {
     quill.position.y = -(z0 + (z1 - z0) * k) * .42;
     const g = grip ? (z0 === 1 && z1 === 1 ? k : 1) : (z0 === 1 && z1 === 1 ? 1 - k : 0);
     fA.position.x = -.18 + g * .045; fB.position.x = .18 - g * .045;     // close onto the sides of the block
+    s.carrying = !!carry;
     if (carry) {
-      quill.updateWorldMatrix(true, false); ee.set(0, -1.05, 0); quill.localToWorld(ee);
+      quill.updateWorldMatrix(true, false); ee.set(0, -1.05, 0); quill.localToWorld(ee); s.scene.worldToLocal(ee);   // the arm may stand inside a scaled, moved scene
       part.position.copy(ee); part.rotation.y = q1 + q2;
       rest.set(ee.x, .23, ee.z);
     } else { part.position.copy(rest); }
   };
   s.kick();
+  return s;
 }
 
 // ============ 3. DDMR IN A MAZE ============
@@ -509,33 +568,34 @@ function ddmr(el) {
     for (const x of [-.05, .05]) { const eye = cyl(.03, .03, .04, C.steel, 12, { edges: false }); eye.rotation.x = Math.PI / 2; sn.add(at(eye, x, .21, .39)); }
   }
   for (const x of [-.36, .36]) { const wh = cyl(.09, .09, .05, C.ink, 16); wh.rotation.z = Math.PI / 2; bot.add(at(wh, x, .09, 0)); }
+  s.bot = bot;
   const ping = new THREE.Mesh(new THREE.ConeGeometry(.22, .9, 16, 1, true), new THREE.MeshBasicMaterial({ color: C.orange, transparent: true, opacity: .25, side: THREE.DoubleSide, depthWrite: false }));
   ping.rotation.x = -Math.PI / 2; ping.position.set(0, .21, .85); bot.add(ping);
   bot.add(shadowDisk(.55, .25));
   s.floor(10);
   s.explodable([bot], .35);
 
-  // waypoints: enter from outside, run the path, exit
-  const pts = [st.clone().add(new THREE.Vector3(0, 0, -cell * .9)), ...path.map(([x, z]) => cpos(x, z)), gl.clone().add(new THREE.Vector3(0, 0, cell * .9))];
-  const segs = []; let L = 0;
-  for (let i = 1; i < pts.length; i++) { const l = pts[i].distanceTo(pts[i - 1]); segs.push([pts[i - 1], pts[i], L, l]); L += l; }
-  const speed = .9, pause = 1.4, cycle = L / speed + pause;
+  // waypoints: enter at the door, run the path, leave by the other door
+  const pts = [st.clone().add(new THREE.Vector3(0, 0, -cell * .38)), ...path.map(([x, z]) => cpos(x, z)), gl.clone().add(new THREE.Vector3(0, 0, cell * .38))];
+  const run = [pts[0]]; for (let i = 1; i < pts.length - 1; i++) { const a = pts[i].clone().sub(pts[i - 1]), b = pts[i + 1].clone().sub(pts[i]); if (Math.abs(a.x * b.z - a.z * b.x) > 1e-4) run.push(pts[i]); } run.push(pts[pts.length - 1]);
+  // a timeline of moves: drive a straight, stop, turn on the spot, drive on
+  const plan = []; let T0 = .5, ang = 0; const soft = x => x * x * (3 - 2 * x);
+  for (let i = 1; i < run.length; i++) {
+    const A = run[i - 1], B = run[i], w = Math.atan2(B.x - A.x, B.z - A.z), df = Math.atan2(Math.sin(w - ang), Math.cos(w - ang));
+    if (i > 1) { const d = .12 + Math.abs(df) * .34; plan.push({ t: T0, d, A, B: A, a: ang, b: ang + df }); T0 += d; } ang += df;
+    const d = .3 + A.distanceTo(B) / 1.05; plan.push({ t: T0, d, A, B, a: ang, b: ang }); T0 += d;
+  }
+  const cycle = T0 + 1.1;
   const trail = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts.map(p => p.clone().setY(.02))), new THREE.LineDashedMaterial({ color: C.rust, dashSize: .12, gapSize: .1 }));
   trail.computeLineDistances(); s.scene.add(trail);
-  let heading = 0;
-  s.update = (t, dt) => {
-    const d = Math.min((t % cycle) * speed, L);
-    let sg = segs.find(q => d <= q[2] + q[3]) || segs[segs.length - 1];
-    const k = (d - sg[2]) / sg[3];
-    bot.position.copy(sg[0]).lerp(sg[1], k);
-    const dir = sg[1].clone().sub(sg[0]); const want = Math.atan2(dir.x, dir.z);
-    let diff = want - heading; diff = Math.atan2(Math.sin(diff), Math.cos(diff));
-    heading += dt ? diff * Math.min(1, dt * 7) : diff;
-    bot.rotation.y = heading;
+  s.update = (t) => {
+    const u = ((t % cycle) + cycle) % cycle, q = plan.find(m => u < m.t + m.d) || plan[plan.length - 1], k = soft(Math.min(1, Math.max(0, (u - q.t) / q.d)));
+    bot.position.copy(q.A).lerp(q.B, k); bot.rotation.y = q.a + (q.b - q.a) * k;
+    const show = soft(Math.min(1, u / .45)) * (1 - soft(Math.min(1, Math.max(0, (u - T0 - .35) / .45)))); bot.scale.setScalar(Math.max(.001, show));
     ping.material.opacity = .12 + .18 * (Math.sin(t * 9) * .5 + .5);
-    trail.material.dashOffset = -t * .3;
   };
   s.kick();
+  return s;
 }
 
 // ============ 4. THREE DRONES CARRYING A BOX ============
@@ -543,7 +603,7 @@ function drones(el) {
   const s = makeStage(el, { bg: C.paper3, fov: 32, cam: [7, 5.2, 8], target: [0, 1.6, 0] });
   if (!s) return;
   s.scene.add(gridFloor(14, 28)); s.floor(16);
-  const pillar = at(cyl(.45, .45, 3.2, C.orange, 18), 0, 1.6, 0); s.scene.add(pillar);
+  const pillar = at(cyl(.45, .45, 3.2, HULL ? C.white : C.orange, 18), 0, 1.6, 0); s.scene.add(pillar);
   s.scene.add(at(box(1.4, .6, .6, C.rust), 2.6, .3, -2.2));
   const goal = new THREE.Group(); goal.position.set(-3, .01, 2.4); s.scene.add(goal);
   goal.add(at(box(1.2, .02, 1.2, C.mustard, { edges: false }), 0, 0, 0));
@@ -583,10 +643,11 @@ function drones(el) {
       q.userData.props.forEach((p, j) => p.rotation.y = t * 40 * (j % 2 ? 1 : -1));
       const top = q.position.clone().add(new THREE.Vector3(0, -.06, 0));
       const corner = new THREE.Vector3(Math.sign(q.userData.off.x) * .25, payload.position.y + .22, Math.sign(q.userData.off.z || 1) * .25);
-      cables[i].geometry.setFromPoints([top, corner]);
+      const cp = cables[i].geometry.attributes.position; cp.setXYZ(0, top.x, top.y, top.z); cp.setXYZ(1, corner.x, corner.y, corner.z); cp.needsUpdate = true;
     });
   };
   s.kick();
+  return s;
 }
 
 // ============ 5. WAE TAMBAK FLOATING UNIT ============
@@ -603,7 +664,11 @@ function wae(el) {
   if (!s) return;
   // pond water
   s.scene.fog = new THREE.Fog(TH.bg[isDark() ? 1 : 0], 7, 15);
-  const wg = new THREE.PlaneGeometry(30, 30, 60, 60); wg.rotateX(-Math.PI / 2);
+  const wg = HULL ? new THREE.PlaneGeometry(6.8, 6.8, 26, 26) : new THREE.PlaneGeometry(30, 30, 60, 60); wg.rotateX(-Math.PI / 2);
+  if (HULL) {                                       // the workshop shows a round slice of the pond instead of open water
+    const a = wg.attributes.position; for (let i = 0; i < a.count; i++) { const x = a.getX(i) / 3.4, z = a.getZ(i) / 3.4; a.setX(i, x * Math.sqrt(1 - z * z / 2) * 3.4); a.setZ(i, z * Math.sqrt(1 - x * x / 2) * 3.4); }
+    s.scene.add(at(cyl(3.42, 3.2, .7, 0x2F6B73, 48), 0, -.46, 0));
+  }
   const water = new THREE.Mesh(wg, new THREE.MeshToonMaterial({ color: C.water, gradientMap: grad, transparent: true, opacity: .92 }));
   water.receiveShadow = true; s.scene.add(water);
   const wpos = wg.attributes.position, base = wpos.array.slice();
@@ -650,6 +715,7 @@ function wae(el) {
     rotor.rotation.x = t * 3;
   };
   s.kick();
+  return s;
 }
 
 
@@ -713,6 +779,7 @@ function orbit(el) {
     sparks.forEach((sp, i) => { sp.rotation.y = t * 2 + i; sp.scale.setScalar(.6 + .5 * Math.abs(Math.sin(t * 1.5 + i))); });
   };
   s.kick();
+  return s;
 }
 
 // ============ MOGI ROBOT: LIDAR SWEEP + RED BALL ============
@@ -763,6 +830,7 @@ function mogi(el) {
     tag.rotation.y = t;
   };
   s.kick();
+  return s;
 }
 
 // ============ WRO: LEGO-STYLE ROBOT ON A MAT ============
@@ -801,6 +869,7 @@ function wro(el) {
     cup.rotation.y = t;
   };
   s.kick();
+  return s;
 }
 
 
@@ -858,3 +927,8 @@ const io = new IntersectionObserver(es => es.forEach(e => {
   if (fn) fn(e.target);
 }), { rootMargin: '300px 0px' });
 document.querySelectorAll('[data-scene]').forEach(el => io.observe(el));
+
+if (document.getElementById('shop')) {
+  window.__shop = { THREE, builders, REDUCE, C, grad, mat, box, cyl, at, hullMat, isDark, setHull: v => { HULL = v; } };
+  import('./workshop.js');
+}
